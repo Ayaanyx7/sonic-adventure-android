@@ -24,17 +24,20 @@ def parse_ast(clang_cmd, src_path):
         sys.exit(f"arm64_refs: clang AST dump failed for {src_path}:\n{proc.stderr}")
     return json.loads(proc.stdout)
 
-def loc_offset(loc, is_end=False):
+def loc_offset(loc, is_end=False, prefer_spelling=False):
     while isinstance(loc, dict) and ('expansionLoc' in loc or 'spellingLoc' in loc):
-        loc = loc.get('expansionLoc') or loc.get('spellingLoc')
+        if prefer_spelling:
+            loc = loc.get('spellingLoc') or loc.get('expansionLoc')
+        else:
+            loc = loc.get('expansionLoc') or loc.get('spellingLoc')
     if not isinstance(loc, dict) or 'offset' not in loc:
         return None
     return loc['offset'] + (loc.get('tokLen', 0) if is_end else 0)
 
-def get_span(node):
+def get_span(node, prefer_spelling=False):
     r = node.get('range', {})
-    boff = loc_offset(r.get('begin'), False)
-    eoff = loc_offset(r.get('end'), True)
+    boff = loc_offset(r.get('begin'), False, prefer_spelling)
+    eoff = loc_offset(r.get('end'), True, prefer_spelling)
     if boff is None or eoff is None or boff > eoff:
         return None
     return (boff, eoff)
