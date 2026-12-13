@@ -121,6 +121,7 @@ static int read_file(const char *path, uintptr_t base)
             }
         }
     }
+}
     names_symbols_ready();
     return 0;
 }
