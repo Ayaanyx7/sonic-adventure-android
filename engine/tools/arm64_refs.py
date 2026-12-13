@@ -32,8 +32,6 @@ def get_span(node, file_bytes):
     etok = e.get('tokLen') if 'tokLen' in e else e.get('expansionLoc', {}).get('tokLen', 0)
     if boff is None or eoff is None:
         return None
-    if b.get('includedFrom') or e.get('includedFrom'):
-        return None
     return (boff, eoff + etok)
 
 def collect_marked_fields(ast):
@@ -66,7 +64,7 @@ def lower_file(clang_cmd, i_path):
             return
         if node.get('kind') == 'FieldDecl':
             span = get_span(node, src)
-            if span and b'/*REF32*/' in src[max(0, span[0] - 24):span[1]]:
+            if span and b'/*REF32*/' in src[span[0]:span[1]]:
                 marked_ids.add(node['id'])
         for c in node.get('inner', []):
             find_marked(c)
