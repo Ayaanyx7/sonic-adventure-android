@@ -58,6 +58,7 @@ a constructor puts the address in over as the program starts.
 
 A constant the float pass leaves unsuffixed is a double, which -double=float
 makes a float, so the pass names it one"""
+import os
 import re
 import sys
 from pathlib import Path
