@@ -60,8 +60,8 @@ static struct {
  * last still names the last real polygon so freeing the mesh unlinks it */
 static struct polygon end_polygon = {.center = {INFINITY, INFINITY, INFINITY}};
 
-#define LIST_MARK                                                              \
-    ((struct collision_mesh * P32)(uint32_t)(-(intptr_t)&collision_mesh_list))
+#define LIST_MARK \
+    ((struct collision_mesh * P32)(uintptr_t)(uint32_t)(-(intptr_t)&collision_mesh_list))
 
 /* count records lie size bytes apart from first. each one's first word
  * links to the next */
