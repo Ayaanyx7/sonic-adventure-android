@@ -58,6 +58,7 @@ a constructor puts the address in over as the program starts.
 
 A constant the float pass leaves unsuffixed is a double, which -double=float
 makes a float, so the pass names it one"""
+import os
 import re
 import sys
 from pathlib import Path
@@ -71,7 +72,7 @@ ROOTS = 'src', 'modules', 'events'
 # roots: port.h's include of the Dreamcast engine's declarations, which the
 # PC gives too
 REACHED = 'engine/dc/dreamcast.h',
-MARK = '__ptr32 __uptr'
+MARK = '__attribute__((address_space(271)))' if os.environ.get('NATIVE_HOST') == 'android' else '__ptr32 __uptr'
 OVERLAY = re.compile(r'#define\s+\w+\(\w+\)\s+\(\(struct (\w+)\s*\*\)\s*&?\(\w+\)->(?:work|vars|motion|force|extra)\)')
 # a struct a cast lays over a task's records in place
 CAST = re.compile(r'\(\s*struct (\w+)\s*\*\s*\)\s*&?\s*\(?\s*\w+\)?\s*->\s*(?:work|vars|motion|force|extra)\b')
