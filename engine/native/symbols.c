@@ -7,6 +7,9 @@
 #include <sys/mman.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#ifdef __ANDROID__
+#include <dlfcn.h>
+#endif
 
 #include "names.h"
 #include "native.h"
@@ -47,7 +50,7 @@ static const ElfW(Shdr) * symbol_table(const uint8_t *image, size_t size, int i)
  * neither adds a name. names_symbol answers a name's first object added,
  * and more than one source has a task_levels. so the first pass adds the
  * objects that follow task.c's STT_FILE, and the second the rest */
-static int read_file(const char *path)
+static int read_file(const char *path, uintptr_t base)
 {
     int fd = open(path, O_RDONLY);
     struct stat st;
@@ -107,14 +110,14 @@ static int read_file(const char *path)
                 if (symbols[j].st_name >= strings->sh_size) {
                     continue;
                 }
-                if (type == STT_FILE) {
-                    in_task_c = !strcmp(name, "task.c");
-                } else if ((type == STT_FUNC || type == STT_OBJECT) &&
-                           symbols[j].st_value && task_static == !pass) {
-                    names_symbol_add((uint32_t)symbols[j].st_value,
-                                     (uint32_t)symbols[j].st_size,
-                                     type == STT_FUNC, name);
-                }
+            if (type == STT_FILE) {
+                in_task_c = !strcmp(name, "task.c");
+            } else if ((type == STT_FUNC || type == STT_OBJECT) &&
+                       symbols[j].st_value && task_static == !pass) {
+                uintptr_t addr = base + (uintptr_t)symbols[j].st_value;
+                names_symbol_add((uint32_t)(addr - (uintptr_t)NATIVE_DOMAIN),
+                                 (uint32_t)symbols[j].st_size,
+                                 type == STT_FUNC, name);
             }
         }
     }
@@ -127,9 +130,21 @@ static int read_file(const char *path)
 int native_read_symbols(void)
 {
     static int done;
-    int failed = done ? 0 : read_file("/proc/self/exe");
+    int failed = 0;
 
-    done = !failed;
+    if (!done) {
+#ifdef __ANDROID__
+        Dl_info info;
+        if (dladdr((void *)native_read_symbols, &info) && info.dli_fname) {
+            failed = read_file(info.dli_fname, (uintptr_t)info.dli_fbase);
+        } else {
+            failed = -1;
+        }
+#else
+        failed = read_file("/proc/self/exe", 0);
+#endif
+        done = !failed;
+    }
     return failed;
 }
 
