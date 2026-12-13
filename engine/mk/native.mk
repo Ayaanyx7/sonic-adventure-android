@@ -71,7 +71,7 @@ NATIVE_PROGRAMS := $(filter-out 1st_read advertise movie loader,$(patsubst $(CON
 	$(CONFIG)/*/splits.txt)))
 NATIVE_IMAGES := 1st_read advertise $(NATIVE_PROGRAMS)
 NATIVE_GEN_C  := $(patsubst $(CONFIG)/%/data.txt,build/gen/%/content.c,$(wildcard $(NATIVE_IMAGES:%=$(CONFIG)/%/data.txt)))
-ifneq ($(filter native pc play $(NATIVE)/%,$(MAKECMDGOALS)),)
+ifneq ($(filter native pc play android-objs $(NATIVE)/%,$(MAKECMDGOALS)),)
 $(call check_host,$(NATIVE_CC) readelf $(if $(NATIVE_WINDOWS),,nm))
 endif
 ifneq ($(filter native play $(NATIVE)/%,$(MAKECMDGOALS)),)
@@ -95,7 +95,7 @@ endif
 # and build an older copy
 NATIVE_TREE := $(NATIVE)/src
 NATIVE_SOURCES := $(call here,$(filter src/% modules/% events/%,$(C_FILES)))
-ifneq ($(filter native pc play $(NATIVE)/%,$(MAKECMDGOALS)),)
+ifneq ($(filter native pc play android-objs $(NATIVE)/%,$(MAKECMDGOALS)),)
 $(call record,$(NATIVE)/sources.txt,$(sort $(NATIVE_SOURCES)))
 $(NATIVE)/marked.mk: engine/tools/marks.py engine/dc/dreamcast.h $(NATIVE_SOURCES) $(NATIVE)/sources.txt \
 		$(NATIVE_MK) $(NATIVE)/request.txt $(C_TOOLS) $(IMAGE_TOOLS)
@@ -133,7 +133,7 @@ NATIVE_REFS := --base $(NATIVE_DOMAIN) $(NATIVE_CHECK)
 NATIVE_EXPLORE ?=
 NATIVE_EXPLORING := $(if $(filter 1,$(NATIVE_EXPLORE)),--explore)
 NATIVE_EXPLORED := $(NATIVE)/explore.id
-ifneq ($(filter native pc play $(NATIVE)/%,$(MAKECMDGOALS)),)
+ifneq ($(filter native pc play android-objs $(NATIVE)/%,$(MAKECMDGOALS)),)
 $(call record,$(NATIVE_EXPLORED),$(if $(NATIVE_EXPLORING),explore,fail))
 endif
 # The non-matching code takes the compiler's own stddef.h and stdint.h, as
@@ -409,7 +409,7 @@ NATIVE_LINKED := $(NATIVE)/objects.txt $(NATIVE_NEEDS)
 # MEMORY_TOOLS lists them, and the sources it reads, as its SOURCES lists
 # them, which the anchors and the stubs read beside the tables
 NATIVE_MEMORY := $(MEMORY_TOOLS) \
-	$(if $(filter native pc play $(NATIVE)/%,$(MAKECMDGOALS)),$(call from_tools,__import__("memory").SOURCES))
+	$(if $(filter native pc play android-objs $(NATIVE)/%,$(MAKECMDGOALS)),$(call from_tools,__import__("memory").SOURCES))
 # An anchor of the memory contract, a name make dc's link binds to the
 # address its image's tables give, binds there in the domain, in the program
 # that reads it: a field's message file holds pointers into itself at its
