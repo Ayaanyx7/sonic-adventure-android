@@ -525,11 +525,15 @@ int main(int argc, char **argv)
         native_capture_open(capture);
     }
     #ifdef __ANDROID__
-    static const char android_dir[] = "/sdcard/Android/data/com.ayaanyx7.sa1/files";
+#ifdef __ANDROID__
+    const char *android_dir = SDL_GetAndroidExternalStoragePath();
+    if (!android_dir) {
+        android_dir = "/sdcard/Android/data/com.ayaanyx7.sa1/files";
+    }
     if (front && !settings_disc) {
         settings_disc = android_dir;
     }
-    if (front && !card) {
+    if (!card) {
         snprintf(card_place, sizeof card_place, "%s/card.bin", android_dir);
         card = card_place;
     }
