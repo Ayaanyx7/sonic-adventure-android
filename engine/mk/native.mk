@@ -180,6 +180,7 @@ native_pass = $(NATIVE_CC) $(call native_pass_flags,$2,$3) $1 -E -MD -MP -MT $@ 
 	-o $(@:.o=.i) $< && \
 	python3 tools/floats.py --shc $2 $(filter -fpu=single -double=float -aggressive=2,$3) $(@:.o=.i) && \
 	python3 engine/tools/marks.py mark $(NATIVE_TREE) $(@:.o=.i) && \
+    $(if $(NATIVE_ANDROID),python3 engine/tools/arm64_refs.py $(NATIVE_CC) $(call native_pass_flags,$2,$3) -- $(@:.o=.i) &&) \
 	$(NATIVE_CC) $(call native_pass_flags,$2,$3) -S -emit-llvm -Xclang -disable-llvm-passes -o $(@:.o=.ll) $(@:.o=.i) && \
 	python3 engine/tools/refs.py $(@:.o=.ll) $(NATIVE_REFS) && \
 	$(NATIVE_CC) $(call native_pass_flags,$2,$3) -c -o $@ $(@:.o=.ll)
