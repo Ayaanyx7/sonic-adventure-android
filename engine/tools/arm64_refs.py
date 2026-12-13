@@ -203,7 +203,7 @@ def lower_file(clang_cmd, i_path):
             if span:
                 name = node.get('name', '')
                 qtype = node.get('type', {}).get('qualType', '')
-                arr = qtype[qtype.index('['):] if '[' in qtype else ''
+                arr = qtype[qtype.index('['):] if ('[' in qtype and not re.search(r'\(\s*\*', qtype)) else ''
                 edits.append((span[0], span[1], 'replace', f"sa_ref32_t {name}{arr}"))
             return
 
