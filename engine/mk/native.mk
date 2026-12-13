@@ -20,7 +20,8 @@
 # its copy are coff.py's
 NATIVE_HOST ?= linux
 NATIVE_WINDOWS := $(filter windows,$(NATIVE_HOST))
-NATIVE    ?= build/engine/native$(if $(NATIVE_WINDOWS),-windows)
+NATIVE_ANDROID := $(filter android,$(NATIVE_HOST))
+NATIVE    ?= build/engine/native$(if $(NATIVE_WINDOWS),-windows)$(if $(NATIVE_ANDROID),-android)
 NATIVE_EXE := $(if $(NATIVE_WINDOWS),.exe)
 LLVM_MINGW_RELEASE := 20261020
 LLVM_MINGW_AT := https://github.com/mstorsjo/llvm-mingw/releases/download/$(LLVM_MINGW_RELEASE)
@@ -39,7 +40,7 @@ $(LLVM_MINGW)/bin/ld.lld: $(LLVM_MINGW).tar.xz
 $(LLVM_MINGW_FETCHED): $(LLVM_MINGW)/bin/ld.lld
 	$(Q)$(call receipt,tools/llvm-mingw,$(LLVM_MINGW_PIN))
 NATIVE_TOOLCHAIN := $(if $(NATIVE_WINDOWS),$(LLVM_MINGW_FETCHED))
-NATIVE_NM := $(if $(NATIVE_WINDOWS),$(LLVM_MINGW)/bin/llvm-nm,nm)
+NATIVE_NM := $(if $(NATIVE_WINDOWS),$(LLVM_MINGW)/bin/llvm-nm,$(if $(NATIVE_ANDROID),$(ANDROID_NDK_BIN)/llvm-nm,nm))
 NATIVE_COFF := $(if $(NATIVE_WINDOWS),engine/tools/coff.py)
 ifneq ($(NATIVE_WINDOWS),)
 ifneq ($(filter-out 0,$(NATIVE_DOMAIN)),)
@@ -47,6 +48,12 @@ $(error NATIVE_DOMAIN=$(NATIVE_DOMAIN): NATIVE_HOST=windows links the game at th
 	absolute address in 32 bits: leave NATIVE_DOMAIN unset, or give it 0)
 endif
 endif
+ifneq ($(NATIVE_ANDROID),)
+NATIVE_CC := $(ANDROID_NDK_BIN)/aarch64-linux-android24-clang
+NATIVE_OBJCOPY := $(ANDROID_NDK_BIN)/llvm-objcopy
+NATIVE_DOMAIN := 0x1000000000
+endif
+
 # What gives the slice's commands their words, beside the files each reads:
 # the make files that write them, $(NATIVE)/request.txt, the record of
 # what no file's date tracks, which NATIVE_REQUEST below gives its text, and
@@ -143,7 +150,7 @@ NATIVE_CFLAGS := $(NATIVE_ARCH) -std=gnu89 -ffreestanding -nostdinc -isystem $(N
 # a float, and so does R10's -double=float. marks.py then marks what the pass
 # has read, and refs.py lowers what the front end made of the marks, so the
 # optimizer runs on its IR
-NATIVE_PASS_CFLAGS := $(filter-out -ffp-contract=off,$(NATIVE_CFLAGS)) -mfma -frounding-math
+NATIVE_PASS_CFLAGS := $(filter-out -ffp-contract=off,$(NATIVE_CFLAGS)) $(if $(NATIVE_ANDROID),,-mfma) -frounding-math
 # $(call native_pass,INCLUDES,RELEASE,SHC'S FLAGS) compiles $< to $@ through
 # both passes, under $(call native_pass_flags,RELEASE,SHC'S FLAGS). A source
 # whose double is a float calls the runtime's frexp, which takes a float, as
@@ -430,7 +437,7 @@ $(NATIVE)/programs.c: engine/tools/programs.py config/imports.txt $(CONFIG)/1st_
 # PE gives no section's bounds by name: there a program's section sorts
 # between programs.c's two marks of it, by the name after its $
 native_section = $(if $(NATIVE_WINDOWS),'.$1$$sa1_$2$$m',sa1_$1_$2)
-NATIVE_OBJCOPY := $(if $(NATIVE_WINDOWS),python3 engine/tools/coff.py,objcopy)
+NATIVE_OBJCOPY ?= $(if $(NATIVE_WINDOWS),python3 engine/tools/coff.py,objcopy)
 $(NATIVE_PROGRAMS:%=$(NATIVE)/program-%.o): $(NATIVE)/program-%.o: $(NATIVE)/program-%.r $(NATIVE)/programs.c \
 		$(NATIVE_COFF)
 	$(Q)$(NATIVE_OBJCOPY) --redefine-syms=$(NATIVE)/rename-$*.txt --keep-global-symbols=$(NATIVE)/keep-$*.txt \
@@ -540,6 +547,14 @@ $(NATIVE)/play.exe: $(NATIVE_LINK_OBJ) $(NATIVE)/stubs.o $(NATIVE)/obj/engine/sa
 		$(NATIVE_LINKED)
 	@$(call status,link,$@)
 	$(Q)$(NATIVE_CXX) $(NATIVE_LINK_FLAGS) -o $@ $(filter %.o,$^) -lm
+endif
+
+ifneq ($(NATIVE_ANDROID),)
+$(NATIVE)/sa1_game.o: $(NATIVE_LINK_OBJ) $(NATIVE)/stubs.o $(NATIVE)/obj/engine/sa1/play.o $(NATIVE_LINKED)
+	@$(call status,link,$@)
+	$(Q)$(NATIVE_CC) -r -nostdlib -o $@ $(filter %.o,$^)
+
+android-objs: $(NATIVE)/sa1_game.o $(REPLAY_SHADERS)
 endif
 
 # The census of what stands between the game's C and the host
