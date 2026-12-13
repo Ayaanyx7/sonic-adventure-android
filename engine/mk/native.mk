@@ -380,7 +380,7 @@ $(NATIVE_READ:.o=.d) $(NATIVE)/asm.d: ;
 -include $(NATIVE_READ:.o=.d) $(NATIVE)/asm.d
 # Under make pc, each body source's object waits for its bodies, as its SHC
 # object does
-ifneq ($(filter pc,$(MAKECMDGOALS)),)
+ifneq ($(filter pc android-objs,$(MAKECMDGOALS)),)
 $(filter $(NATIVE_OBJ),$(BODY_C:%.c=$(NATIVE)/obj/%.o)): $(NATIVE)/obj/%.o: build/gen/%/bodies.txt
 endif
 
