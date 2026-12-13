@@ -41,15 +41,18 @@ jobs:
           fi
 
       - name: Extract Japanese v1.007 disc into orig/ (from Google Drive)
-        if: ${{ secrets.SA1_JP_DISC_URL != '' }}
+        env:
+          SA1_JP_DISC_URL: ${{ secrets.SA1_JP_DISC_URL }}
         run: |
-          pip install -q gdown
-          mkdir -p orig
-          gdown --fuzzy "${{ secrets.SA1_JP_DISC_URL }}" -O /tmp/sa1_disc.zip
-          unzip -q /tmp/sa1_disc.zip -d orig/
-          if [ -d "orig/Sonic Adventure (Japan)" ]; then
-            mv "orig/Sonic Adventure (Japan)"/* orig/
-            rmdir "orig/Sonic Adventure (Japan)"
+          if [ -n "$SA1_JP_DISC_URL" ]; then
+            pip install -q gdown
+            mkdir -p orig
+            gdown --fuzzy "$SA1_JP_DISC_URL" -O /tmp/sa1_disc.zip
+            unzip -q /tmp/sa1_disc.zip -d orig/
+            if [ -d "orig/Sonic Adventure (Japan)" ]; then
+              mv "orig/Sonic Adventure (Japan)"/* orig/
+              rmdir "orig/Sonic Adventure (Japan)"
+            fi
           fi
 
 
