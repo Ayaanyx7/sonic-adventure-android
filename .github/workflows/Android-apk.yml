@@ -48,7 +48,7 @@ jobs:
           if [ -n "$SA1_JP_DISC_URL" ]; then
             pip install -q gdown
             mkdir -p orig
-            gdown --fuzzy "$SA1_JP_DISC_URL" -O /tmp/sa1_disc.zip
+            gdown "$SA1_JP_DISC_URL" -O /tmp/sa1_disc.zip
             unzip -q /tmp/sa1_disc.zip -d orig/
             if [ -d "orig/Sonic Adventure (Japan)" ]; then
               mv "orig/Sonic Adventure (Japan)"/* orig/
