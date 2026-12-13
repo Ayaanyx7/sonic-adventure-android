@@ -25,11 +25,9 @@ jobs:
         with:
           python-version: '3.11'
 
-      - name: Set up Android SDK & NDK
-        uses: android-actions/setup-android@v3
-
       - name: Install Android NDK 27 and CMake 3.22.1
         run: |
+          yes | sdkmanager --licenses > /dev/null 2>&1 || true
           sdkmanager --install "ndk;27.2.12479018" "cmake;3.22.1" "platforms;android-35" "build-tools;35.0.0"
 
       - name: Fetch SDL3 3.4.22 AAR if missing
