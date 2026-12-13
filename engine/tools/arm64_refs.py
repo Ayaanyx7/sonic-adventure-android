@@ -51,26 +51,27 @@ def record_tag(qtype):
     m = re.search(r'\b(?:struct|union)\s+(\w+)', qtype)
     return m.group(1) if m else ''
 
+def is_marked_member(node, marked_fields, marked_ids):
+    if not isinstance(node, dict) or node.get('kind') != 'MemberExpr':
+        return False
+    if node.get('referencedDecl', {}).get('id') in marked_ids:
+        return True
+    fname = node.get('name', '')
+    base = node.get('inner', [None])[0]
+    btype = base.get('type', {}).get('qualType', '') if isinstance(base, dict) else ''
+    tag = record_tag(btype)
+    return bool(tag) and (tag, fname) in marked_fields
+
 def is_marked_lvalue(node, marked_fields, marked_ids):
     u = unwrap(node)
     if not isinstance(u, dict):
         return None
-    if u.get('kind') == 'MemberExpr':
-        if u.get('referencedDecl', {}).get('id') in marked_ids:
-            return u.get('type', {}).get('qualType', 'void *')
-        fname = u.get('name', '')
-        base = u.get('inner', [None])[0]
-        btype = base.get('type', {}).get('qualType', '') if isinstance(base, dict) else ''
-        tag = record_tag(btype)
-        if (tag, fname) in marked_fields or ('', fname) in marked_fields:
-            return u.get('type', {}).get('qualType', 'void *')
+    if is_marked_member(u, marked_fields, marked_ids):
+        return u.get('type', {}).get('qualType', 'void *')
     if u.get('kind') == 'ArraySubscriptExpr':
         children = u.get('inner', [])
-        if children:
-            base = unwrap(children[0])
-            if isinstance(base, dict) and base.get('kind') == 'MemberExpr':
-                if is_marked_lvalue(base, marked_fields, marked_ids) is not None:
-                    return u.get('type', {}).get('qualType', 'void *')
+        if children and is_marked_member(unwrap(children[0]), marked_fields, marked_ids):
+            return u.get('type', {}).get('qualType', 'void *')
     return None
 
 def lower_file(clang_cmd, i_path):
@@ -89,14 +90,16 @@ def lower_file(clang_cmd, i_path):
             span = get_span(node)
             if span and b'/*REF32*/' in src[span[0]:span[1]]:
                 marked_ids.add(node['id'])
-                marked_fields.add((current_record, node.get('name', '')))
+                if current_record:
+                    marked_fields.add((current_record, node.get('name', '')))
         for c in node.get('inner', []):
             find_marked(c, current_record)
     find_marked(ast)
 
-    edits = []
+    # Store edits keyed by (start, end) so nested edits compose cleanly!
+    edits = {}
 
-    def walk(node, skip_lvalue_read=False):
+    def walk(node, skip_this_lvalue=False):
         if not isinstance(node, dict):
             return
         kind = node.get('kind')
@@ -108,7 +111,7 @@ def lower_file(clang_cmd, i_path):
                 name = node.get('name', '')
                 qtype = node.get('type', {}).get('qualType', '')
                 arr = qtype[qtype.index('['):] if '[' in qtype else ''
-                edits.append((span[0], span[1], f"sa_ref32_t {name}{arr}"))
+                edits[span] = ('replace', f"sa_ref32_t {name}{arr}")
             return
 
         # 2. Handle assignments `lhs = rhs`
@@ -117,47 +120,68 @@ def lower_file(clang_cmd, i_path):
             if len(children) == 2:
                 lhs, rhs = children
                 if is_marked_lvalue(lhs, marked_fields, marked_ids) is not None:
-                    walk(lhs, skip_lvalue_read=True)
+                    walk(lhs, skip_this_lvalue=True)
                     rspan = get_span(rhs)
                     if rspan:
-                        rtext = src[rspan[0]:rspan[1]].decode('utf-8', errors='surrogateescape')
-                        edits.append((rspan[0], rspan[1], f"sa_narrow32((const void *)({rtext}))"))
-                    walk(rhs, skip_lvalue_read=False)
+                        edits[rspan] = ('wrap', ("sa_narrow32((const void *)(", "))"))
+                    walk(rhs, skip_this_lvalue=False)
                     return
 
         # 3. Handle reads of marked MemberExpr or element of one (LValueToRValue)
-        if not skip_lvalue_read and kind == 'ImplicitCastExpr' and node.get('castKind') == 'LValueToRValue':
+        if not skip_this_lvalue and kind == 'ImplicitCastExpr' and node.get('castKind') == 'LValueToRValue':
             children = node.get('inner', [])
             if children:
                 qtype = is_marked_lvalue(children[0], marked_fields, marked_ids)
                 if qtype is not None:
                     span = get_span(node)
                     if span:
-                        orig = src[span[0]:span[1]].decode('utf-8', errors='surrogateescape')
-                        edits.append((span[0], span[1], f"(({qtype})sa_widen32({orig}))"))
-                    walk(children[0], skip_lvalue_read=True)
+                        edits[span] = ('wrap', (f"(({qtype})sa_widen32(", "))"))
+                    # Still walk the base of MemberExpr (e.g. `object->model` inside `object->model->points`)!
+                    u = unwrap(children[0])
+                    if isinstance(u, dict) and u.get('inner'):
+                        walk(u['inner'][0], skip_this_lvalue=False)
                     return
 
         for child in node.get('inner', []):
-            walk(child, skip_lvalue_read=False)
+            walk(child, skip_this_lvalue=False)
 
     walk(ast)
 
-    edits.sort(key=lambda e: (e[0], -(e[1] - e[0])))
-    filtered = []
-    last_end = -1
-    for s, e, rep in edits:
-        if s >= last_end:
-            filtered.append((s, e, rep))
-            last_end = e
+    # Render nested wraps and replacements cleanly using a character-level event stream
+    starts = {}
+    ends = {}
+    replaces = {}
+    for (s, e), (op, val) in edits.items():
+        if op == 'replace':
+            replaces[s] = (e, val)
+        else:
+            starts.setdefault(s, []).append((e, val[0]))
+            ends.setdefault(e, []).append((s, val[1]))
+
+    # Outermost wraps open first (larger end first), close last (smaller start first)
+    for s in starts:
+        starts[s].sort(key=lambda x: -x[0])
+    for e in ends:
+        ends[e].sort(key=lambda x: -x[0])
 
     out = bytearray()
-    pos = 0
-    for s, e, rep in filtered:
-        out.extend(src[pos:s])
-        out.extend(rep.encode('utf-8', errors='surrogateescape'))
-        pos = e
-    out.extend(src[pos:])
+    i = 0
+    n = len(src)
+    while i <= n:
+        if i in ends:
+            for _, suffix in ends[i]:
+                out.extend(suffix.encode('utf-8', errors='surrogateescape'))
+        if i in starts:
+            for _, prefix in starts[i]:
+                out.extend(prefix.encode('utf-8', errors='surrogateescape'))
+        if i in replaces:
+            end_idx, rep = replaces[i]
+            out.extend(rep.encode('utf-8', errors='surrogateescape'))
+            i = end_idx
+            continue
+        if i < n:
+            out.append(src[i])
+        i += 1
 
     final_text = REF32_DECL + out.decode('utf-8', errors='surrogateescape')
     Path(i_path).write_text(final_text, encoding='utf-8', errors='surrogateescape')
