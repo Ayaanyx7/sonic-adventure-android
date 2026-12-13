@@ -260,7 +260,7 @@ def lower_file(clang_cmd, i_path):
                                         raw_expr = src[ispan[0]:ispan[1]].decode('utf-8', errors='surrogateescape')
                                         edits.append((ispan[0], ispan[1], 'replace', "0U"))
                                         gvar['mut'] = True
-                                        global_ctor_inits.append(f"    {gvar['name']}{path}.{fname} = sa_narrow32((const void *)({raw_expr}));")
+                                        global_ctor_inits.append(f"    *(sa_ref32_t *)(uintptr_t)&({gvar['name']}{path}.{fname}) = sa_narrow32((const void *)({raw_expr}));")
                         walk(expr, False, True, gvar, path)
                     return
 
@@ -270,10 +270,7 @@ def lower_file(clang_cmd, i_path):
     walk(ast)
 
     for s, e in strip_const_spans:
-        chunk = src[s:e]
-        m = re.search(rb'\bconst\b', chunk)
-        if m:
-            edits.append((s + m.start(), s + m.end(), 'replace', ""))
+        edits.append((s, s, 'wrap', ('__attribute__((section(".data"))) ', "")))
 
     starts = {}
     ends = {}
