@@ -85,7 +85,7 @@ def is_marked_lvalue(node, marked_fields, marked_ids, ptr_fields, ptr_ids):
         return u.get('type', {}).get('qualType', 'void *')
     if u.get('kind') == 'ArraySubscriptExpr':
         children = u.get('inner', [])
-        if children and is_marked_member(unwrap(children[0]), ptr_fields, ptr_ids):
+        if children and is_marked_member(unwrap(children[0]), marked_fields, marked_ids):
             return 'void *'
     return None
 
