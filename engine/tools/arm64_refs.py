@@ -120,7 +120,8 @@ def lower_file(clang_cmd, i_path):
                 last_record_id = current_record_id
         elif kind == 'FieldDecl':
             span = get_span(node, prefer_spelling=True)
-            if span and b'/*REF32*/' in src[span[0]:span[1]]:
+            qtype_decl = node.get('type', {}).get('qualType', '')
+            if '*' in qtype_decl and span and b'/*REF32*/' in src[span[0]:span[1]]:
                 decl_bytes = src[span[0]:span[1]]
                 marked_ids.add(node['id'])
                 fname = node.get('name', '')
