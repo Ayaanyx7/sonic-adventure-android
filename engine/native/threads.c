@@ -17,7 +17,9 @@
 #include <windows.h>
 #else
 #include <sys/mman.h>
+#if !defined(__aarch64__) && !defined(__ANDROID__)
 #include <ucontext.h>
+#endif
 #endif
 
 #include "native.h"
@@ -159,6 +161,78 @@ static int place(void *stack, size_t size)
 static int guard(void *at, size_t size)
 {
     return VirtualFree(at, size, MEM_DECOMMIT) != 0;
+}
+#elif defined(__aarch64__)
+/* native_switch(from, to) saves AArch64 callee-saved registers (x19-x30 and
+ * d8-d15) onto the running stack, writes sp to *from (x0), loads sp from to (x1),
+ * restores those registers, and branches to x30 (LR). */
+void native_switch(void **from, void *to);
+__asm__(".text\n"
+        ".globl native_switch\n"
+        ".type native_switch, %function\n"
+        "native_switch:\n"
+        "    sub sp, sp, #160\n"
+        "    stp x19, x20, [sp, #0]\n"
+        "    stp x21, x22, [sp, #16]\n"
+        "    stp x23, x24, [sp, #32]\n"
+        "    stp x25, x26, [sp, #48]\n"
+        "    stp x27, x28, [sp, #64]\n"
+        "    stp x29, x30, [sp, #80]\n"
+        "    stp d8,  d9,  [sp, #96]\n"
+        "    stp d10, d11, [sp, #112]\n"
+        "    stp d12, d13, [sp, #128]\n"
+        "    stp d14, d15, [sp, #144]\n"
+        "    mov x9, sp\n"
+        "    str x9, [x0]\n"
+        "    mov sp, x1\n"
+        "    ldp x19, x20, [sp, #0]\n"
+        "    ldp x21, x22, [sp, #16]\n"
+        "    ldp x23, x24, [sp, #32]\n"
+        "    ldp x25, x26, [sp, #48]\n"
+        "    ldp x27, x28, [sp, #64]\n"
+        "    ldp x29, x30, [sp, #80]\n"
+        "    ldp d8,  d9,  [sp, #96]\n"
+        "    ldp d10, d11, [sp, #112]\n"
+        "    ldp d12, d13, [sp, #128]\n"
+        "    ldp d14, d15, [sp, #144]\n"
+        "    add sp, sp, #160\n"
+        "    ret\n");
+
+typedef void *saved;
+
+/* Lay out a fresh 16-byte aligned stack frame whose restored x30 (LR) points
+ * to entry(), so native_switch's final 'ret' jumps straight into entry(). */
+static void make(saved *self, char *stack, size_t size, void (*entry)(void))
+{
+    uintptr_t top = ((uintptr_t)stack + size) & ~(uintptr_t)15;
+    void **sp = (void **)(top - 160);
+
+    memset(sp, 0, 160);
+    sp[11] = (void *)entry; /* offset 88 = x30 (LR) */
+    *self = sp;
+}
+
+static void swap(saved *from, saved *to)
+{
+    native_switch(from, *to);
+}
+
+static void jump(saved *to)
+{
+    void *left;
+
+    native_switch(&left, *to);
+}
+
+static int place(void *stack, size_t size)
+{
+    return mmap(stack, size, PROT_READ | PROT_WRITE,
+                MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0) == stack;
+}
+
+static int guard(void *at, size_t size)
+{
+    return mprotect(at, size, PROT_NONE) == 0;
 }
 #else
 typedef ucontext_t saved;
