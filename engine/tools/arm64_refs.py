@@ -72,7 +72,8 @@ def record_tags(type_obj):
 def is_marked_member(node, marked_fields, marked_ids):
     if not isinstance(node, dict) or node.get('kind') != 'MemberExpr':
         return False
-    ref_id = node.get('referencedMemberDecl', {}).get('id') or node.get('referencedDecl', {}).get('id')
+    ref = node.get('referencedMemberDecl') or node.get('referencedDecl')
+    ref_id = ref.get('id') if isinstance(ref, dict) else ref
     if ref_id in marked_ids:
         return True
     fname = node.get('name', '')
