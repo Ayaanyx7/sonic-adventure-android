@@ -314,6 +314,11 @@ def lower_file(clang_cmd, i_path):
     final_text = REF32_DECL + out.decode('utf-8', errors='surrogateescape')
     if global_ctor_inits:
         final_text += "\nstatic void __attribute__((constructor)) _sa_init_ref32(void) {\n" + "\n".join(global_ctor_inits) + "\n}\n"
+    final_text = re.sub(
+        r'\(\{\s*__typeof__\([^;{}]+\)\s+(__floats_\w+)\s*=\s*([^;{}]+);',
+        lambda m: f"({{ __typeof__({m.group(2)}) {m.group(1)} = {m.group(2)};",
+        final_text,
+    )
     Path(i_path).write_text(final_text, encoding='utf-8', errors='surrogateescape')
 
 
