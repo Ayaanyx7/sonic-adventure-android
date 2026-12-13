@@ -390,8 +390,8 @@ def mark_lines(body):
 
 def mark_code(code):
     if '(' in code and FUNCTION.search(code):
-        return FUNCTION.sub(lambda m: f'(*{MARK} {m[1]})', code)
-    return POINTER.sub(lambda m: f'*{MARK} {m[1]}{m[2]}', code)
+        return FUNCTION.sub(lambda m: f'(*{PTR} {m[1]})', code)
+    return POINTER.sub(lambda m: f'*{PTR} {m[1]}{m[2]}', code)
 
 
 def ninja(text):
@@ -402,7 +402,7 @@ def ninja(text):
 def mark(text, names):
     text = STRUCT.sub(lambda m: m[1] + (mark_lines(m[3]) if m[2] in names else m[3]) + m[4], text)
     text = ninja(text)
-    return PARKED.sub(lambda m: f'*({m[1]} *{MARK} *)&', text)
+    return PARKED.sub(lambda m: f'*({m[1]} *{PTR} *)&', text)
 
 
 def blank(text):
