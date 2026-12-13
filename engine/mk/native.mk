@@ -194,7 +194,7 @@ NATIVE_GEN_INC  := sdk/include $(addprefix $(NATIVE_TREE)/,src modules)
 # under engine/native/
 NATIVE_GAME_C := $(sort $(filter src/%.c modules/%.c events/%.c,$(shell awk '!/^#/ && NF { print $$1 }' \
 	$(NATIVE_IMAGES:%=$(CONFIG)/%/splits.txt))) $(NONMATCHING_C))
-NATIVE_SHIM_C := $(wildcard engine/native/*.c)
+NATIVE_SHIM_C := $(filter-out $(if $(NATIVE_ANDROID),engine/native/runner.c),$(wildcard engine/native/*.c))
 # The game adapter, which turns the game's draws into the contracts' records.
 # It reads Ninja's state by the game's own headers, as the slice compiles
 # them. play.c is the front end's, which play's link names itself
