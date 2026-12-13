@@ -90,7 +90,7 @@ def lower_file(clang_cmd, i_path):
         if kind == 'RecordDecl':
             current_record = node.get('name', '')
         elif kind == 'FieldDecl':
-            span = get_span(node)
+            span = get_span(node, prefer_spelling=True)
             if span and b'/*REF32*/' in src[span[0]:span[1]]:
                 marked_ids.add(node['id'])
                 if current_record:
@@ -99,7 +99,6 @@ def lower_file(clang_cmd, i_path):
             find_marked(c, current_record)
     find_marked(ast)
 
-    # Store edits keyed by (start, end) so nested edits compose cleanly!
     edits = {}
 
     def walk(node, skip_this_lvalue=False):
@@ -109,7 +108,7 @@ def lower_file(clang_cmd, i_path):
 
         # 1. Rewrite marked FieldDecl declarations to `sa_ref32_t name;`
         if kind == 'FieldDecl' and node['id'] in marked_ids:
-            span = get_span(node)
+            span = get_span(node, prefer_spelling=True)
             if span:
                 name = node.get('name', '')
                 qtype = node.get('type', {}).get('qualType', '')
@@ -139,7 +138,6 @@ def lower_file(clang_cmd, i_path):
                     span = get_span(node)
                     if span:
                         edits[span] = ('wrap', (f"(({qtype})sa_widen32(", "))"))
-                    # Still walk the base of MemberExpr (e.g. `object->model` inside `object->model->points`)!
                     u = unwrap(children[0])
                     if isinstance(u, dict) and u.get('inner'):
                         walk(u['inner'][0], skip_this_lvalue=False)
@@ -150,7 +148,6 @@ def lower_file(clang_cmd, i_path):
 
     walk(ast)
 
-    # Render nested wraps and replacements cleanly using a character-level event stream
     starts = {}
     ends = {}
     replaces = {}
@@ -161,7 +158,6 @@ def lower_file(clang_cmd, i_path):
             starts.setdefault(s, []).append((e, val[0]))
             ends.setdefault(e, []).append((s, val[1]))
 
-    # Outermost wraps open first (larger end first), close last (smaller start first)
     for s in starts:
         starts[s].sort(key=lambda x: -x[0])
     for e in ends:
