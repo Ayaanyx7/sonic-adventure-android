@@ -2,6 +2,7 @@
 """Lower 32-bit pointer fields to sa_ref32_t + sa_widen32/sa_narrow32 on AArch64."""
 
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -46,34 +47,51 @@ def unwrap(node):
         node = inner[0]
     return node
 
-def is_marked_lvalue(node, marked_ids):
+def record_tag(qtype):
+    m = re.search(r'\b(?:struct|union)\s+(\w+)', qtype)
+    return m.group(1) if m else ''
+
+def is_marked_lvalue(node, marked_fields, marked_ids):
     u = unwrap(node)
     if not isinstance(u, dict):
         return None
-    if u.get('kind') == 'MemberExpr' and u.get('referencedDecl', {}).get('id') in marked_ids:
-        return u.get('type', {}).get('qualType', 'void *')
+    if u.get('kind') == 'MemberExpr':
+        if u.get('referencedDecl', {}).get('id') in marked_ids:
+            return u.get('type', {}).get('qualType', 'void *')
+        fname = u.get('name', '')
+        base = u.get('inner', [None])[0]
+        btype = base.get('type', {}).get('qualType', '') if isinstance(base, dict) else ''
+        tag = record_tag(btype)
+        if (tag, fname) in marked_fields or ('', fname) in marked_fields:
+            return u.get('type', {}).get('qualType', 'void *')
     if u.get('kind') == 'ArraySubscriptExpr':
         children = u.get('inner', [])
         if children:
             base = unwrap(children[0])
-            if base and base.get('kind') == 'MemberExpr' and base.get('referencedDecl', {}).get('id') in marked_ids:
-                return u.get('type', {}).get('qualType', 'void *')
+            if isinstance(base, dict) and base.get('kind') == 'MemberExpr':
+                if is_marked_lvalue(base, marked_fields, marked_ids) is not None:
+                    return u.get('type', {}).get('qualType', 'void *')
     return None
 
 def lower_file(clang_cmd, i_path):
     src = Path(i_path).read_bytes()
     ast = parse_ast(clang_cmd, i_path)
     marked_ids = set()
+    marked_fields = set()
 
-    def find_marked(node):
+    def find_marked(node, current_record=''):
         if not isinstance(node, dict):
             return
-        if node.get('kind') == 'FieldDecl':
+        kind = node.get('kind')
+        if kind == 'RecordDecl':
+            current_record = node.get('name', '')
+        elif kind == 'FieldDecl':
             span = get_span(node)
             if span and b'/*REF32*/' in src[span[0]:span[1]]:
                 marked_ids.add(node['id'])
+                marked_fields.add((current_record, node.get('name', '')))
         for c in node.get('inner', []):
-            find_marked(c)
+            find_marked(c, current_record)
     find_marked(ast)
 
     edits = []
@@ -93,12 +111,12 @@ def lower_file(clang_cmd, i_path):
                 edits.append((span[0], span[1], f"sa_ref32_t {name}{arr}"))
             return
 
-        # 2. Handle assignments `lhs = rhs` where lhs is a marked MemberExpr or element of one
+        # 2. Handle assignments `lhs = rhs`
         if kind == 'BinaryOperator' and node.get('opcode') == '=':
             children = node.get('inner', [])
             if len(children) == 2:
                 lhs, rhs = children
-                if is_marked_lvalue(lhs, marked_ids) is not None:
+                if is_marked_lvalue(lhs, marked_fields, marked_ids) is not None:
                     walk(lhs, skip_lvalue_read=True)
                     rspan = get_span(rhs)
                     if rspan:
@@ -111,7 +129,7 @@ def lower_file(clang_cmd, i_path):
         if not skip_lvalue_read and kind == 'ImplicitCastExpr' and node.get('castKind') == 'LValueToRValue':
             children = node.get('inner', [])
             if children:
-                qtype = is_marked_lvalue(children[0], marked_ids)
+                qtype = is_marked_lvalue(children[0], marked_fields, marked_ids)
                 if qtype is not None:
                     span = get_span(node)
                     if span:
@@ -125,7 +143,6 @@ def lower_file(clang_cmd, i_path):
 
     walk(ast)
 
-    # Apply non-overlapping edits (outermost wrapper first, then inner children)
     edits.sort(key=lambda e: (e[0], -(e[1] - e[0])))
     filtered = []
     last_end = -1
