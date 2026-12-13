@@ -1,0 +1,67 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Set up Android SDK & NDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android NDK 27 and CMake 3.22.1
+        run: |
+          sdkmanager --install "ndk;27.2.12479018" "cmake;3.22.1" "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Fetch SDL3 3.4.22 AAR if missing
+        run: |
+          if [ ! -f android/app/libs/SDL3-3.4.22.aar ]; then
+            mkdir -p android/app/libs
+            curl -L https://github.com -o /tmp/sdl3-aar.zip
+            unzip -j /tmp/sdl3-aar.zip "SDL3-3.4.22.aar" -d android/app/libs/
+          fi
+
+      - name: Extract Japanese v1.007 disc into orig/ (from secret URL)
+        if: ${{ secrets.SA1_JP_DISC_URL != '' }}
+        run: |
+          mkdir -p orig
+          curl -L "${{ secrets.SA1_JP_DISC_URL }}" -o /tmp/sa1_disc.zip
+          unzip -q /tmp/sa1_disc.zip -d orig/
+
+      - name: Generate disc data (build/gen/) and build Android native objects
+        env:
+          ANDROID_NDK_BIN: ${{ env.ANDROID_HOME }}/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin
+        run: |
+          make -j$(nproc) build/disc.txt
+          make -j$(nproc) NATIVE_HOST=android ANDROID_NDK_BIN="$ANDROID_NDK_BIN" android-objs
+
+      - name: Build Debug APK with Gradle
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Upload Debug APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: sonic-adventure-android-debug
+          path: android/app/build/outputs/apk/debug/app-debug.apk
