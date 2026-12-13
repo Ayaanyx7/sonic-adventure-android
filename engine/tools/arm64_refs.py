@@ -17,6 +17,11 @@ static inline sa_ref32_t sa_narrow32(const void *p) {
 }
 """
 
+STMT_KINDS = {
+    'CompoundStmt', 'ForStmt', 'IfStmt', 'WhileStmt', 'DoStmt',
+    'SwitchStmt', 'FunctionDecl', 'TranslationUnitDecl'
+}
+
 def parse_ast(clang_cmd, src_path):
     cmd = clang_cmd + ['-fsyntax-only', '-Xclang', '-ast-dump=json', str(src_path)]
     proc = subprocess.run(cmd, capture_output=True, text=True)
@@ -85,8 +90,11 @@ def is_marked_lvalue(node, marked_fields, marked_ids, ptr_fields, ptr_ids):
         return u.get('type', {}).get('qualType', 'void *')
     if u.get('kind') == 'ArraySubscriptExpr':
         children = u.get('inner', [])
-        if children and is_marked_member(unwrap(children[0]), marked_fields, marked_ids):
-            return 'void *'
+        if children:
+            base = unwrap(children[0])
+            bqt = base.get('type', {}).get('qualType', '') if isinstance(base, dict) else ''
+            if is_marked_member(base, ptr_fields, ptr_ids) or ('[' in bqt and '*' in bqt and is_marked_member(base, marked_fields, marked_ids)):
+                return 'void *'
     return None
 
 def lower_file(clang_cmd, i_path):
@@ -148,12 +156,13 @@ def lower_file(clang_cmd, i_path):
 
     find_marked(ast)
 
-    edits = {}
+    edits = []
 
-    def walk(node, skip_this_lvalue=False):
+    def walk(node, skip_this_lvalue=False, in_expr=False):
         if not isinstance(node, dict):
             return
         kind = node.get('kind')
+        child_in_expr = False if kind in STMT_KINDS else True
 
         # 1. Rewrite marked FieldDecl declarations to `sa_ref32_t name;`
         if kind == 'FieldDecl' and node['id'] in marked_ids:
@@ -162,7 +171,7 @@ def lower_file(clang_cmd, i_path):
                 name = node.get('name', '')
                 qtype = node.get('type', {}).get('qualType', '')
                 arr = qtype[qtype.index('['):] if '[' in qtype else ''
-                edits[span] = ('replace', f"sa_ref32_t {name}{arr}")
+                edits.append((span[0], span[1], 'replace', f"sa_ref32_t {name}{arr}"))
             return
 
         # 2. Handle assignments `lhs = rhs`
@@ -170,12 +179,17 @@ def lower_file(clang_cmd, i_path):
             children = node.get('inner', [])
             if len(children) == 2:
                 lhs, rhs = children
-                if is_marked_lvalue(lhs, marked_fields, marked_ids, ptr_to_ref32_fields, ptr_to_ref32_ids) is not None:
-                    walk(lhs, skip_this_lvalue=True)
+                ltype = is_marked_lvalue(lhs, marked_fields, marked_ids, ptr_to_ref32_fields, ptr_to_ref32_ids)
+                if ltype is not None:
+                    walk(lhs, skip_this_lvalue=True, in_expr=True)
                     rspan = get_span(rhs)
                     if rspan:
-                        edits[rspan] = ('wrap', ("sa_narrow32((const void *)(", "))"))
-                    walk(rhs, skip_this_lvalue=False)
+                        edits.append((rspan[0], rspan[1], 'wrap', ("sa_narrow32((const void *)(", "))")))
+                    walk(rhs, skip_this_lvalue=False, in_expr=True)
+                    if in_expr:
+                        aspan = get_span(node)
+                        if aspan:
+                            edits.append((aspan[0], aspan[1], 'wrap', (f"(({ltype})sa_widen32(", "))")))
                     return
 
         # 3. Handle reads of marked MemberExpr (LValueToRValue)
@@ -189,22 +203,21 @@ def lower_file(clang_cmd, i_path):
                         qtype = 'sa_ref32_t *'
                     span = get_span(node)
                     if span:
-                        edits[span] = ('wrap', (f"(({qtype})sa_widen32(", "))"))
+                        edits.append((span[0], span[1], 'wrap', (f"(({qtype})sa_widen32(", "))")))
                     if isinstance(u, dict):
                         for sub in u.get('inner', []):
-                            walk(sub, skip_this_lvalue=False)
+                            walk(sub, skip_this_lvalue=False, in_expr=True)
                     return
 
-        # 4. Also widen reads of local variables declared with `/*REF32*/` (e.g. `void */*REF32*/ *keys` or `char */*REF32*/ *line`)
         for child in node.get('inner', []):
-            walk(child, skip_this_lvalue=False)
+            walk(child, skip_this_lvalue=False, in_expr=child_in_expr)
 
     walk(ast)
 
     starts = {}
     ends = {}
     replaces = {}
-    for (s, e), (op, val) in edits.items():
+    for s, e, op, val in edits:
         if op == 'replace':
             replaces[s] = (e, val)
         else:
