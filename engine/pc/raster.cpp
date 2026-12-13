@@ -48,7 +48,11 @@ void loader_close(void *loader)
     FreeLibrary(static_cast<HMODULE>(loader));
 }
 #else
+#ifdef __ANDROID__
+#define LOADER "libvulkan.so"
+#else
 #define LOADER "libvulkan.so.1"
+#endif
 void *loader_open()
 {
     return dlopen(LOADER, RTLD_NOW | RTLD_LOCAL);
