@@ -239,62 +239,62 @@ SITES = {
 # what only a host with wider pointers needs in a unit's preprocessed C, by
 # the source that holds each text. a text two sources hold has one name here
 HOLDER = ('struct task *parent, struct task **holder', f'struct task *parent, struct task *{PTR} *holder')
-MATRIX = ('NJS_MATRIX *_nj_current_matrix_ptr_', f'NJS_MATRIX *{PTR} _nj_current_matrix_ptr_')
-BLEND = ('    void **data = (void **)blend->mdata;', f'    void *{PTR} *data = (void *{PTR} *)blend->mdata;')
+MATRIX = ('NJS_MATRIX *_nj_current_matrix_ptr_', f'NJS_MATRIX {PTR} _nj_current_matrix_ptr_')
+BLEND = ('    void **data = (void **)blend->mdata;', f'    void {PTR} *data = (void {PTR} *)blend->mdata;')
 MARKED_SITES = {
     # a task's twelve bytes of variables, which each kind lays out its own
     # way: a union's, which no struct's mark reaches
-    'src/system/task.h': [('    void *p[3];\n};', f'    void *{PTR} p[3];\n}};')],
+    'src/system/task.h': [('    void *p[3];\n};', f'    void {PTR} p[3];\n}};')],
     # a holder is a task's own record, whose word is marked
     'src/object/tikal_light.h': [HOLDER],
     'src/object/tikal_light.c': [
-        (f'struct task **{PTR} holder;', f'struct task *{PTR} *{PTR} holder;'),
+        (f'struct task *{PTR} holder;', f'struct task {PTR} {PTR} holder;'),
         HOLDER,
     ],
     # struct item's a table too, and __ptr32 takes no static initializer's
     # address
-    'src/object/item_box.h': [(f'void (*{PTR} give)', 'void (*give)')],
+    'src/object/item_box.h': [(f'void ({PTR} give)', 'void (*give)')],
     'sdk/include/ninja.h': [
         # create_light keeps a light's words as the SH-4 lays them
-        ('NJS_LIGHT *light[32];', f'NJS_LIGHT *{PTR} light[32];'),
+        ('NJS_LIGHT *light[32];', f'NJS_LIGHT {PTR} light[32];'),
         # the matrix stack's top, which the assembly moves as a word of its own
         MATRIX,
     ],
     'sdk/ninja/njGlobal.c': [MATRIX],
     'sdk/include/njtypes.h': [
-        ('    void *func;\n    Angle iang, oang;', f'    void *{PTR} func;\n    Angle iang, oang;'),
+        ('    void *func;\n    Angle iang, oang;', f'    void {PTR} func;\n    Angle iang, oang;'),
         # where a motion stands and where a motion link does, by Ninja's
         # layout: the keys of a node by factor
-        ('    void **p;\n    Uint32 *nb;', f'    void *{PTR} *p;\n    Uint32 *nb;', 2),
+        ('    void **p;\n    Uint32 *nb;', f'    void {PTR} *p;\n    Uint32 *nb;', 2),
     ],
     # a camera motion's record of five factors, which no typedef of Ninja's
     # names, and the local that njCameraAction and njCameraMotion each point
     # at a record's keys
     'sdk/ninja/njCameraMotion.c': [
-        ('    void *p[5];\n    Uint32 nb[5];', f'    void *{PTR} p[5];\n    Uint32 nb[5];'),
-        ('    void **keys;\n    void *data;', f'    void *{PTR} *keys;\n    void *data;', 2),
+        ('    void *p[5];\n    Uint32 nb[5];', f'    void {PTR} p[5];\n    Uint32 nb[5];'),
+        ('    void **keys;\n    void *data;', f'    void {PTR} *keys;\n    void *data;', 2),
     ],
     # a blend's keys, which motion_blend_free and player_anim_free_blend step
     # word by word
     'src/draw/motion.c': [BLEND],
     'events/shared/motion.c': [BLEND],
     'src/player/player.c': [
-        ('    void **keys = (void **)motion->mdata;', f'    void *{PTR} *keys = (void *{PTR} *)motion->mdata;'),
+        ('    void **keys = (void **)motion->mdata;', f'    void {PTR} *keys = (void {PTR} *)motion->mdata;'),
     ],
     # a message file's runs of lines, which script.c walks, by its
     # declaration and its definition
-    'src/event/script.h': [('    char **lines;\n    Sint32 flag;', f'    char *{PTR} *lines;\n    Sint32 flag;')],
+    'src/event/script.h': [('    char **lines;\n    Sint32 flag;', f'    char {PTR} *lines;\n    Sint32 flag;')],
     'src/event/script.c': [
-        ('static void run_lines(char **lines)', f'static void run_lines(char *{PTR} *lines)', 2),
-        ('(char **)script_run(', f'(char *{PTR} *)script_run('),
-        ('    struct script_page *page;\n    char **line;', f'    struct script_page *page;\n    char *{PTR} *line;'),
-        ('line = (char **)run;', f'line = (char *{PTR} *)run;'),
+        ('static void run_lines(char **lines)', f'static void run_lines(char {PTR} *lines)', 2),
+        ('(char **)script_run(', f'(char {PTR} *)script_run('),
+        ('    struct script_page *page;\n    char **line;', f'    struct script_page *page;\n    char {PTR} *line;'),
+        ('line = (char **)run;', f'line = (char {PTR} *)run;'),
     ],
     # Sky Chase's path file's first word, which points at its scenes
     'modules/shooting/shooting.c': [
         ('static struct shooting_scene **shooting_scene_file =\n    (struct shooting_scene **)0x0cb80000;',
-         f'static struct shooting_scene *{PTR} *shooting_scene_file =\n'
-         f'    (struct shooting_scene *{PTR} *)0x0cb80000;'),
+         f'static struct shooting_scene {PTR} *shooting_scene_file =\n'
+         f'    (struct shooting_scene {PTR} *)0x0cb80000;'),
     ],
 }
 # the adapter's hooks, on any host: Ninja's drawers take these names, and
@@ -390,8 +390,8 @@ def mark_lines(body):
 
 def mark_code(code):
     if '(' in code and FUNCTION.search(code):
-        return FUNCTION.sub(lambda m: f'(*{PTR} {m[1]})', code)
-    return POINTER.sub(lambda m: f'*{PTR} {m[1]}{m[2]}', code)
+        return FUNCTION.sub(lambda m: f'({PTR} {m[1]})', code)
+    return POINTER.sub(lambda m: f'{PTR} {m[1]}{m[2]}', code)
 
 
 def ninja(text):
@@ -402,7 +402,7 @@ def ninja(text):
 def mark(text, names):
     text = STRUCT.sub(lambda m: m[1] + (mark_lines(m[3]) if m[2] in names else m[3]) + m[4], text)
     text = ninja(text)
-    return PARKED.sub(lambda m: f'*({m[1]} *{PTR} *)&', text)
+    return PARKED.sub(lambda m: f'*({m[1]} {PTR} *)&', text)
 
 
 def blank(text):
