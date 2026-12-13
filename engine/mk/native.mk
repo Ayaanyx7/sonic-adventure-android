@@ -330,6 +330,7 @@ NATIVE_SA1_CFLAGS := $(NATIVE_ARCH) $(NATIVE_SYSTEM) $(if $(NATIVE_WINDOWS),-DNO
 # headers it read, the game's and the SDK's among them
 native_ninja = $(NATIVE_CC) $(NATIVE_SA1_CFLAGS) -E -MD -MP -MT $@ -MF $(@:.o=.d) -o $(@:.o=.i) $< && \
 	python3 engine/tools/marks.py ninja $(@:.o=.i) && \
+    $(if $(NATIVE_ANDROID),python3 engine/tools/arm64_refs.py $(NATIVE_CC) $(call native_pass_flags,$2,$3) -- $(@:.o=.i) &&) \
 	$(NATIVE_CC) $(NATIVE_SA1_CFLAGS) $1 -Wno-unused-command-line-argument -S -emit-llvm -Xclang -disable-llvm-passes \
 		-o $(@:.o=.ll) $(@:.o=.i) && \
 	python3 engine/tools/refs.py $(@:.o=.ll) --base $(NATIVE_DOMAIN) --host && \
