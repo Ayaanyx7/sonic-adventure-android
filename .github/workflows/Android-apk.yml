@@ -66,7 +66,7 @@ jobs:
         env:
           ANDROID_NDK_BIN: ${{ env.ANDROID_HOME }}/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin
         run: |
-          make -j$(nproc) build/disc.txt
+          make -j$(nproc) orig/1ST_READ.BIN
           make -j$(nproc) NATIVE_HOST=android ANDROID_NDK_BIN="$ANDROID_NDK_BIN" android-objs
 
       - name: Build Debug APK with Gradle
