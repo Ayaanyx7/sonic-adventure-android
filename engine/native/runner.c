@@ -44,6 +44,9 @@
 #endif
 
 #include "native.h"
+#ifdef __ANDROID__
+#include <SDL3/SDL.h>
+#endif
 
 #define RAM_SIZE 0x01000000
 static const unsigned long ram_mirrors[] = {0x0c000000, 0x8c000000, 0xac000000};
@@ -162,7 +165,12 @@ static void map_domain(void)
     native_threads_reserve();
     /* x86's RET, which the P2 calls reach */
     native_map(ret, P2_CALL_SIZE, "the P2 calls");
+#if defined(__aarch64__)
+    *(uint32_t *)ret = 0xd65f03c0;
+    __builtin___clear_cache((char *)ret, (char *)ret + sizeof(uint32_t));
+#else
     *(unsigned char *)ret = 0xc3;
+#endif
     if (!code(ret, P2_CALL_SIZE)) {
         unmapped("the P2 calls", ret);
     }
@@ -348,12 +356,16 @@ static void catch_faults(void)
  * runner turns randomizing off and runs itself again */
 static void fix_addresses(char **argv)
 {
+#ifdef __ANDROID__
+    (void)argv;
+#else
     int persona = personality(0xffffffff);
 
     if (persona != -1 && !(persona & ADDR_NO_RANDOMIZE) &&
         personality((unsigned long)persona | ADDR_NO_RANDOMIZE) != -1) {
         execv("/proc/self/exe", argv);
     }
+#endif
 }
 #endif
 
@@ -425,7 +437,11 @@ uint32_t native_narrow(void *pointer)
     return (uint32_t)address;
 }
 
+#ifdef __ANDROID__
+int SDL_main(int argc, char **argv)
+#else
 int main(int argc, char **argv)
+#endif
 {
     const char *capture = NULL;
     const char *card = NULL;
@@ -508,6 +524,16 @@ int main(int argc, char **argv)
     if (capture) {
         native_capture_open(capture);
     }
+    #ifdef __ANDROID__
+    static const char android_dir[] = "/sdcard/Android/data/com.ayaanyx7.sa1/files";
+    if (front && !settings_disc) {
+        settings_disc = android_dir;
+    }
+    if (front && !card) {
+        snprintf(card_place, sizeof card_place, "%s/card.bin", android_dir);
+        card = card_place;
+    }
+#endif
     native_disc =
         front ? settings_disc ? settings_disc : NATIVE_BUILD_DISC : argv[1];
     if (!(first = native_disc_file("1ST_READ.BIN"))) {
