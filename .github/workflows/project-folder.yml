@@ -24,12 +24,16 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Fetch SDL3 Android template
+      - name: Fetch SDL3 Android template and AAR
         run: |
-          git clone --depth 1 https://github.com/libsdl-org/SDL/releases/download/release-3.4.22/SDL3-devel-3.4.22-android.zip /tmp/SDL
-          mkdir -p android
-          cp -r /tmp/SDL/android-project/* android/
+          curl -L https://github.com/libsdl-org/SDL/releases/download/release-3.4.22/SDL3-3.4.22.zip -o /tmp/sdl-src.zip
+          unzip -q /tmp/sdl-src.zip "SDL3-3.4.22/android-project/*" -d /tmp
+          mkdir -p android/app/libs
+          cp -r /tmp/SDL3-3.4.22/android-project/* android/
           rm -rf android/app/jni/SDL
+
+          curl -L https://github.com/libsdl-org/SDL/releases/download/release-3.4.22/SDL3-devel-3.4.22-android.zip -o /tmp/sdl3-aar.zip
+          unzip -j /tmp/sdl3-aar.zip "SDL3-3.4.22.aar" -d android/app/libs/
 
       - name: Configure package and stub CMake
         run: |
