@@ -111,6 +111,7 @@ def lower_file(clang_cmd, i_path):
     record_name_to_id = {}
     typedef_to_record_id = {}
     record_id_to_ptr_fields = {}
+    global_ctor_inits = []
     last_record_id = ''
 
     def find_marked(node, current_record_id='', current_record_name=''):
@@ -129,7 +130,7 @@ def lower_file(clang_cmd, i_path):
             span = get_span(node, prefer_spelling=True)
             qtype_decl = node.get('type', {}).get('qualType', '')
             if current_record_id:
-                record_id_to_all_fields.setdefault(current_record_id, []).append(node['id'])
+                record_id_to_all_fields.setdefault(current_record_id, []).append((node['id'], node.get('name', '')))
             if '*' in qtype_decl and span and b'/*REF32*/' in src[span[0]:span[1]]:
                 decl_bytes = src[span[0]:span[1]]
                 marked_ids.add(node['id'])
@@ -169,12 +170,26 @@ def lower_file(clang_cmd, i_path):
     find_marked(ast)
 
     edits = []
+    strip_const_spans = []
 
-    def walk(node, skip_this_lvalue=False, in_expr=False):
+    def walk(node, skip_this_lvalue=False, in_expr=False, gvar=None, path=""):
         if not isinstance(node, dict):
             return
         kind = node.get('kind')
         child_in_expr = False if kind in STMT_KINDS else True
+
+        if kind == 'FunctionDecl':
+            for child in node.get('inner', []):
+                walk(child, False, False, None, "")
+            return
+
+        if kind == 'VarDecl' and gvar is None and not in_expr:
+            info = {'name': node.get('name', ''), 'span': get_span(node, prefer_spelling=True), 'mut': False}
+            for child in node.get('inner', []):
+                walk(child, False, True, info, "")
+            if info['mut'] and info['span']:
+                strip_const_spans.append(info['span'])
+            return
 
         # 1. Rewrite marked FieldDecl declarations to `sa_ref32_t name;`
         if kind == 'FieldDecl' and node['id'] in marked_ids:
@@ -193,11 +208,11 @@ def lower_file(clang_cmd, i_path):
                 lhs, rhs = children
                 ltype = is_marked_lvalue(lhs, marked_fields, marked_ids, ptr_to_ref32_fields, ptr_to_ref32_ids)
                 if ltype is not None:
-                    walk(lhs, skip_this_lvalue=True, in_expr=True)
+                    walk(lhs, True, True, gvar, path)
                     rspan = get_span(rhs)
                     if rspan:
                         edits.append((rspan[0], rspan[1], 'wrap', ("sa_narrow32((const void *)(", "))")))
-                    walk(rhs, skip_this_lvalue=False, in_expr=True)
+                    walk(rhs, False, True, gvar, path)
                     if in_expr:
                         aspan = get_span(node)
                         if aspan:
@@ -218,27 +233,47 @@ def lower_file(clang_cmd, i_path):
                         edits.append((span[0], span[1], 'wrap', (f"(({qtype})sa_widen32(", "))")))
                     if isinstance(u, dict):
                         for sub in u.get('inner', []):
-                            walk(sub, skip_this_lvalue=False, in_expr=True)
+                            walk(sub, False, True, gvar, path)
                     return
-                    
+
+        # 4. Handle struct / array initializers (`InitListExpr`)
         if kind == 'InitListExpr':
             qt = node.get('type', {}).get('qualType', '')
-            m = re.search(r'\b(?:struct|union)\s+(\w+)', qt)
-            rec_id = record_name_to_id.get(m.group(1)) if m else typedef_to_record_id.get(re.sub(r'\b(?:const|volatile)\b', '', qt).strip())
-            fields = record_id_to_all_fields.get(rec_id, [])
-            if fields and any(fid in marked_ids for fid in fields):
+            if '[' in qt:
                 for idx, expr in enumerate(node.get('inner', [])):
-                    if idx < len(fields) and fields[idx] in marked_ids and expr.get('kind') != 'ImplicitValueInitExpr':
-                        ispan = get_span(expr)
-                        if ispan:
-                            edits.append((ispan[0], ispan[1], 'wrap', ("((sa_ref32_t)(unsigned long)(", "))")))
-                    walk(expr, skip_this_lvalue=False, in_expr=True)
+                    walk(expr, False, True, gvar, f"{path}[{idx}]")
                 return
+            if '*' not in qt:
+                m = re.search(r'\b(?:struct|union)\s+(\w+)', qt)
+                rec_id = record_name_to_id.get(m.group(1)) if m else typedef_to_record_id.get(re.sub(r'\b(?:const|volatile)\b', '', qt).strip())
+                fields = record_id_to_all_fields.get(rec_id, [])
+                if fields and any(fid in marked_ids for fid, _ in fields):
+                    for idx, expr in enumerate(node.get('inner', [])):
+                        if idx < len(fields):
+                            fid, fname = fields[idx]
+                            if fid in marked_ids and expr.get('kind') != 'ImplicitValueInitExpr':
+                                ispan = get_span(expr)
+                                if ispan:
+                                    if gvar is None:
+                                        edits.append((ispan[0], ispan[1], 'wrap', ("sa_narrow32((const void *)(", "))")))
+                                    else:
+                                        raw_expr = src[ispan[0]:ispan[1]].decode('utf-8', errors='surrogateescape')
+                                        edits.append((ispan[0], ispan[1], 'replace', "0U"))
+                                        gvar['mut'] = True
+                                        global_ctor_inits.append(f"    {gvar['name']}{path}.{fname} = sa_narrow32((const void *)({raw_expr}));")
+                        walk(expr, False, True, gvar, path)
+                    return
 
         for child in node.get('inner', []):
-            walk(child, skip_this_lvalue=False, in_expr=child_in_expr)
+            walk(child, False, child_in_expr, gvar, path)
 
     walk(ast)
+
+    for s, e in strip_const_spans:
+        chunk = src[s:e]
+        m = re.search(rb'\bconst\b', chunk)
+        if m:
+            edits.append((s + m.start(), s + m.end(), 'replace', ""))
 
     starts = {}
     ends = {}
@@ -275,7 +310,10 @@ def lower_file(clang_cmd, i_path):
         i += 1
 
     final_text = REF32_DECL + out.decode('utf-8', errors='surrogateescape')
+    if global_ctor_inits:
+        final_text += "\nstatic void __attribute__((constructor)) _sa_init_ref32(void) {\n" + "\n".join(global_ctor_inits) + "\n}\n"
     Path(i_path).write_text(final_text, encoding='utf-8', errors='surrogateescape')
+
 
 if __name__ == '__main__':
     sep = sys.argv.index('--')
