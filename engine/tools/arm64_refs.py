@@ -95,27 +95,18 @@ def lower_file(clang_cmd, i_path):
     marked_ids = set()
     marked_fields = set()
     record_id_to_fields = {}
+    last_record_id = ''
 
     def find_marked(node, current_record_id='', current_record_name=''):
+        nonlocal last_record_id
         if not isinstance(node, dict):
             return
         kind = node.get('kind')
         if kind == 'RecordDecl':
             current_record_id = node.get('id', '')
             current_record_name = node.get('name', '')
-        elif kind == 'TypedefDecl':
-            # Link typedef name (e.g. NJS_MODEL) to the RecordDecl it wraps
-            tname = node.get('name', '')
-            owned = node.get('ownedTagDecl', {}).get('id', '')
-            if owned and tname:
-                for fname in record_id_to_fields.get(owned, ()):
-                    marked_fields.add((tname, fname))
-            desug = node.get('type', {}).get('desugaredQualType', '')
-            m = re.search(r'\b(?:struct|union)\s+(\w+)', desug)
-            if m and tname:
-                for (rname, fname) in list(marked_fields):
-                    if rname == m.group(1):
-                        marked_fields.add((tname, fname))
+            if node.get('completeDefinition'):
+                last_record_id = current_record_id
         elif kind == 'FieldDecl':
             span = get_span(node, prefer_spelling=True)
             if span and b'/*REF32*/' in src[span[0]:span[1]]:
@@ -127,6 +118,18 @@ def lower_file(clang_cmd, i_path):
                     marked_fields.add((current_record_name, fname))
         for c in node.get('inner', []):
             find_marked(c, current_record_id, current_record_name)
+        if kind == 'TypedefDecl':
+            tname = node.get('name', '')
+            if tname and last_record_id in record_id_to_fields:
+                for fname in record_id_to_fields[last_record_id]:
+                    marked_fields.add((tname, fname))
+            desug = node.get('type', {}).get('desugaredQualType', '')
+            m = re.search(r'\b(?:struct|union)\s+(\w+)', desug)
+            if m and tname:
+                for (rname, fname) in list(marked_fields):
+                    if rname == m.group(1):
+                        marked_fields.add((tname, fname))
+
     find_marked(ast)
 
     edits = {}
