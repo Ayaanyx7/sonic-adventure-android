@@ -252,15 +252,19 @@ def lower_file(clang_cmd, i_path):
                         if idx < len(fields):
                             fid, fname = fields[idx]
                             if fid in marked_ids and expr.get('kind') != 'ImplicitValueInitExpr':
-                                ispan = get_span(expr)
-                                if ispan:
-                                    if gvar is None:
-                                        edits.append((ispan[0], ispan[1], 'wrap', ("sa_narrow32((const void *)(", "))")))
-                                    else:
-                                        raw_expr = src[ispan[0]:ispan[1]].decode('utf-8', errors='surrogateescape')
-                                        edits.append((ispan[0], ispan[1], 'replace', "0U"))
-                                        gvar['mut'] = True
-                                        global_ctor_inits.append(f"    *(sa_ref32_t *)(unsigned long)&({gvar['name']}{path}.{fname}) = sa_narrow32((const void *)({raw_expr}));")
+                                items = [(f".{fname}[{i}]", sub) for i, sub in enumerate(expr.get('inner', []))] if expr.get('kind') == 'InitListExpr' else [(f".{fname}", expr)]
+                                for suffix, item in items:
+                                    if item.get('kind') == 'ImplicitValueInitExpr':
+                                        continue
+                                    ispan = get_span(item)
+                                    if ispan:
+                                        if gvar is None:
+                                            edits.append((ispan[0], ispan[1], 'wrap', ("sa_narrow32((const void *)(", "))")))
+                                        else:
+                                            raw_expr = src[ispan[0]:ispan[1]].decode('utf-8', errors='surrogateescape')
+                                            edits.append((ispan[0], ispan[1], 'replace', "0U"))
+                                            gvar['mut'] = True
+                                            global_ctor_inits.append(f"    *(sa_ref32_t *)(unsigned long)&({gvar['name']}{path}{suffix}) = sa_narrow32((const void *)({raw_expr}));")
                         walk(expr, False, True, gvar, path)
                     return
 
