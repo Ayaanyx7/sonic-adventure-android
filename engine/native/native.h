@@ -117,6 +117,7 @@ extern struct sa_engine *native_sound_engine;
  * the SH-4 does. native_fpu_host loads it and returns the game's MXCSR, which
  * native_fpu_game loads back as the call returns */
 #define DEFAULT_MXCSR 0x1f80U
+
 #ifdef __SSE__
 static inline uint32_t native_fpu_host(void)
 {
@@ -130,7 +131,18 @@ static inline void native_fpu_game(uint32_t game)
 {
     __builtin_ia32_ldmxcsr(game);
 }
+#else
+static inline uint32_t native_fpu_host(void)
+{
+    return 0;
+}
+
+static inline void native_fpu_game(uint32_t game)
+{
+    (void)game;
+}
 #endif
+
 /* a frame's lists are over, and njkm.c's write pointers start again */
 void native_lists_over(void);
 /* the native_disc_file_id of the file that gave its texels to the texture
