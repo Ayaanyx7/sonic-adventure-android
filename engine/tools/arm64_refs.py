@@ -9,10 +9,10 @@ from pathlib import Path
 
 REF32_DECL = """
 typedef unsigned int sa_ref32_t;
-static inline void *sa_widen32(sa_ref32_t r) {
+static inline __attribute__((unused)) void *sa_widen32(sa_ref32_t r) {
     return r ? (void *)(0x1000000000ULL | (unsigned long long)r) : (void *)0;
 }
-static inline sa_ref32_t sa_narrow32(const void *p) {
+static inline __attribute__((unused)) sa_ref32_t sa_narrow32(const void *p) {
     return p ? (sa_ref32_t)((unsigned long long)(unsigned long)p & 0xffffffffULL) : 0U;
 }
 """
@@ -107,6 +107,9 @@ def lower_file(clang_cmd, i_path):
     ptr_to_ref32_ids = set()
     ptr_to_ref32_fields = set()
     record_id_to_fields = {}
+    record_id_to_all_fields = {}
+    record_name_to_id = {}
+    typedef_to_record_id = {}
     record_id_to_ptr_fields = {}
     last_record_id = ''
 
@@ -120,9 +123,13 @@ def lower_file(clang_cmd, i_path):
             current_record_name = node.get('name', '')
             if node.get('completeDefinition'):
                 last_record_id = current_record_id
+                if current_record_name:
+                    record_name_to_id[current_record_name] = current_record_id
         elif kind == 'FieldDecl':
             span = get_span(node, prefer_spelling=True)
             qtype_decl = node.get('type', {}).get('qualType', '')
+            if current_record_id:
+                record_id_to_all_fields.setdefault(current_record_id, []).append(node['id'])
             if '*' in qtype_decl and span and b'/*REF32*/' in src[span[0]:span[1]]:
                 decl_bytes = src[span[0]:span[1]]
                 marked_ids.add(node['id'])
@@ -142,6 +149,8 @@ def lower_file(clang_cmd, i_path):
             find_marked(c, current_record_id, current_record_name)
         if kind == 'TypedefDecl':
             tname = node.get('name', '')
+            if tname and last_record_id:
+                typedef_to_record_id[tname] = last_record_id
             if tname and last_record_id in record_id_to_fields:
                 for fname in record_id_to_fields[last_record_id]:
                     marked_fields.add((tname, fname))
@@ -211,6 +220,20 @@ def lower_file(clang_cmd, i_path):
                         for sub in u.get('inner', []):
                             walk(sub, skip_this_lvalue=False, in_expr=True)
                     return
+                    
+        if kind == 'InitListExpr':
+            qt = node.get('type', {}).get('qualType', '')
+            m = re.search(r'\b(?:struct|union)\s+(\w+)', qt)
+            rec_id = record_name_to_id.get(m.group(1)) if m else typedef_to_record_id.get(re.sub(r'\b(?:const|volatile)\b', '', qt).strip())
+            fields = record_id_to_all_fields.get(rec_id, [])
+            if fields and any(fid in marked_ids for fid in fields):
+                for idx, expr in enumerate(node.get('inner', [])):
+                    if idx < len(fields) and fields[idx] in marked_ids and expr.get('kind') != 'ImplicitValueInitExpr':
+                        ispan = get_span(expr)
+                        if ispan:
+                            edits.append((ispan[0], ispan[1], 'wrap', ("((sa_ref32_t)(unsigned long)(", "))")))
+                    walk(expr, skip_this_lvalue=False, in_expr=True)
+                return
 
         for child in node.get('inner', []):
             walk(child, skip_this_lvalue=False, in_expr=child_in_expr)
