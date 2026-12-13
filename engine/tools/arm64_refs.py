@@ -264,6 +264,11 @@ def lower_file(clang_cmd, i_path):
                         walk(expr, False, True, gvar, path)
                     return
 
+        for extra_key in ('type', 'typeSourceInfo'):
+            extra = node.get(extra_key)
+            if isinstance(extra, dict):
+                walk(extra, False, True, gvar, path)
+
         for child in node.get('inner', []):
             walk(child, False, child_in_expr, gvar, path)
 
