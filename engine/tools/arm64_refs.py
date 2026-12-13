@@ -83,10 +83,10 @@ def is_marked_lvalue(node, marked_fields, marked_ids):
         return None
     if is_marked_member(u, marked_fields, marked_ids):
         return u.get('type', {}).get('qualType', 'void *')
-    if u.get('kind') == 'ArraySubscriptExpr':
+        if u.get('kind') == 'ArraySubscriptExpr':
         children = u.get('inner', [])
-        if children and is_marked_member(unwrap(children[0]), marked_fields, marked_ids):
-            return u.get('type', {}).get('qualType', 'void *')
+        if children and is_marked_member(unwrap(children[0]), ptr_to_ref32_fields, ptr_to_ref32_ids):
+            return 'void *'
     return None
 
 def lower_file(clang_cmd, i_path):
@@ -94,7 +94,10 @@ def lower_file(clang_cmd, i_path):
     ast = parse_ast(clang_cmd, i_path)
     marked_ids = set()
     marked_fields = set()
+    ptr_to_ref32_ids = set()
+    ptr_to_ref32_fields = set()
     record_id_to_fields = {}
+    record_id_to_ptr_fields = {}
     last_record_id = ''
 
     def find_marked(node, current_record_id='', current_record_name=''):
@@ -110,12 +113,20 @@ def lower_file(clang_cmd, i_path):
         elif kind == 'FieldDecl':
             span = get_span(node, prefer_spelling=True)
             if span and b'/*REF32*/' in src[span[0]:span[1]]:
+                decl_bytes = src[span[0]:span[1]]
                 marked_ids.add(node['id'])
                 fname = node.get('name', '')
+                is_ptr_to_ref = bool(re.search(rb'\*\s*/\*REF32\*/\s*\*', decl_bytes))
+                if is_ptr_to_ref:
+                    ptr_to_ref32_ids.add(node['id'])
                 if current_record_id:
                     record_id_to_fields.setdefault(current_record_id, set()).add(fname)
+                    if is_ptr_to_ref:
+                        record_id_to_ptr_fields.setdefault(current_record_id, set()).add(fname)
                 if current_record_name:
                     marked_fields.add((current_record_name, fname))
+                    if is_ptr_to_ref:
+                        ptr_to_ref32_fields.add((current_record_name, fname))
         for c in node.get('inner', []):
             find_marked(c, current_record_id, current_record_name)
         if kind == 'TypedefDecl':
@@ -123,12 +134,17 @@ def lower_file(clang_cmd, i_path):
             if tname and last_record_id in record_id_to_fields:
                 for fname in record_id_to_fields[last_record_id]:
                     marked_fields.add((tname, fname))
+                for fname in record_id_to_ptr_fields.get(last_record_id, ()):
+                    ptr_to_ref32_fields.add((tname, fname))
             desug = node.get('type', {}).get('desugaredQualType', '')
             m = re.search(r'\b(?:struct|union)\s+(\w+)', desug)
             if m and tname:
                 for (rname, fname) in list(marked_fields):
                     if rname == m.group(1):
                         marked_fields.add((tname, fname))
+                for (rname, fname) in list(ptr_to_ref32_fields):
+                    if rname == m.group(1):
+                        ptr_to_ref32_fields.add((tname, fname))
 
     find_marked(ast)
 
@@ -162,21 +178,24 @@ def lower_file(clang_cmd, i_path):
                     walk(rhs, skip_this_lvalue=False)
                     return
 
-        # 3. Handle reads of marked MemberExpr or element of one (LValueToRValue)
+        # 3. Handle reads of marked MemberExpr (LValueToRValue)
         if not skip_this_lvalue and kind == 'ImplicitCastExpr' and node.get('castKind') == 'LValueToRValue':
             children = node.get('inner', [])
             if children:
                 qtype = is_marked_lvalue(children[0], marked_fields, marked_ids)
                 if qtype is not None:
+                    u = unwrap(children[0])
+                    if is_marked_member(u, ptr_to_ref32_fields, ptr_to_ref32_ids):
+                        qtype = 'sa_ref32_t *'
                     span = get_span(node)
                     if span:
                         edits[span] = ('wrap', (f"(({qtype})sa_widen32(", "))"))
-                    u = unwrap(children[0])
                     if isinstance(u, dict):
                         for sub in u.get('inner', []):
                             walk(sub, skip_this_lvalue=False)
                     return
 
+        # 4. Also widen reads of local variables declared with `/*REF32*/` (e.g. `void */*REF32*/ *keys` or `char */*REF32*/ *line`)
         for child in node.get('inner', []):
             walk(child, skip_this_lvalue=False)
 
