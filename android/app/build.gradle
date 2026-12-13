@@ -1,68 +1,43 @@
-plugins {
-     id 'com.android.application'
-}
-
-def buildWithCMake = project.hasProperty('BUILD_WITH_CMAKE');
-
 android {
-    namespace = "com.ayaanyx7.sa1"
-    compileSdkVersion 35
-    ndkVersion = "28.2.13676358"
+    namespace "com.ayaanyx7.sa1"
+    compileSdk 35
+
     defaultConfig {
-        minSdkVersion 21
-        targetSdkVersion 35
+        applicationId "com.ayaanyx7.sa1"
+        minSdk 24
+        targetSdk 35
         versionCode 1
         versionName "1.0"
+
+        ndk {
+            abiFilters "arm64-v8a"
+        }
+
         externalNativeBuild {
-            ndkBuild {
-                arguments "APP_PLATFORM=android-21"
-                // abiFilters 'armeabi-v7a', 'arm64-v8a', 'x86', 'x86_64'
-                abiFilters 'arm64-v8a'
-            }
             cmake {
-                arguments "-DANDROID_PLATFORM=android-21", "-DANDROID_STL=c++_static"
-                // abiFilters 'armeabi-v7a', 'arm64-v8a', 'x86', 'x86_64'
-                abiFilters 'arm64-v8a'
+                arguments "-DANDROID_STL=c++_shared"
             }
         }
     }
-    buildTypes {
-        release {
-            minifyEnabled false
-            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
-        }
-    }
-    if (!project.hasProperty('EXCLUDE_NATIVE_LIBS')) {
-        sourceSets.main {
-            jniLibs.srcDir 'libs'
-        }
-        externalNativeBuild {
-            if (buildWithCMake) {
-                cmake {
-                    path 'jni/CMakeLists.txt'
-                }
-            } else {
-                ndkBuild {
-                    path 'jni/Android.mk'
-                }
-            }
-        }
 
+    buildFeatures {
+        prefab true
     }
-    lint {
-        abortOnError = false
-    }
-}
 
-// Build the native code before merging assets, so files it places in assets are packaged.
-// This uses task names rather than the variant API, which was removed in AGP 9.
-tasks.configureEach { task ->
-    def match = task.name =~ /^merge(\w+)Assets$/
-    if (match.matches()) {
-        task.dependsOn(tasks.matching { it.name == "externalNativeBuild${match.group(1)}" })
+    externalNativeBuild {
+        cmake {
+            path "src/main/cpp/CMakeLists.txt"
+            version "3.22.1"
+        }
+    }
+
+    packaging {
+        jniLibs {
+            keepDebugSymbols += "**/libmain.so"
+        }
     }
 }
 
 dependencies {
-    implementation fileTree(include: ['*.jar'], dir: 'libs')
+    implementation files("libs/SDL3-3.4.22.aar")
 }
