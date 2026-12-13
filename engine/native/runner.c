@@ -189,10 +189,17 @@ static void map_domain(void)
  * value, as math.c's default build reads it */
 static void set_fpu(void)
 {
+#if defined(__aarch64__)
+    uint64_t fpcr;
+    __asm__ volatile("mrs %0, fpcr" : "=r"(fpcr));
+    fpcr |= (1ULL << 24) | (3ULL << 22); /* FZ | RMode = RZ */
+    __asm__ volatile("msr fpcr, %0" : : "r"(fpcr));
+#elif defined(__x86_64__) || defined(__i386__)
     unsigned int csr = __builtin_ia32_stmxcsr();
     csr |= MXCSR_RC_ZERO | MXCSR_FTZ;
     csr &= ~MXCSR_DAZ;
     __builtin_ia32_ldmxcsr(csr);
+#endif
 }
 
 void native_report(const char *why)
