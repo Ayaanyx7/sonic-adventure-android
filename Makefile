@@ -237,7 +237,7 @@ COMPILING  := $(filter-out accept clean format help lint review test $(ENGINE_GO
 # The goals of COMPILING that may write build/gen/ from the disc: those that
 # build the images, the matching build's or GCC's, and a file under build/.
 # For these alone make keeps the records of the commands that write it
-FROM_DISC  := $(filter all relink shift dc dc-disc dc-order pc build/%,$(COMPILING))
+FROM_DISC := $(filter all relink shift dc dc-disc dc-order pc android-objs build/%,$(COMPILING))
 # Where the host runs SHC, SHC_GOALS is those of COMPILING that may run it,
 # each but dc, dc-disc, dc-check, dc-order, pc and a file under build/dc/. For these
 # alone make refreshes the stamps of wibo and SHC's releases. For those of
