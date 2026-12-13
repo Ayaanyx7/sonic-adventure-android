@@ -42,7 +42,6 @@ jobs:
           fi
 
       - name: Extract Japanese v1.007 disc into orig/ (from Google Drive)
-      - name: Extract Japanese v1.007 disc into orig/ (from Google Drive)
         env:
           SA1_JP_DISC_URL: ${{ secrets.SA1_JP_DISC_URL }}
         run: |
