@@ -47,6 +47,11 @@ jobs:
           mkdir -p orig
           gdown --fuzzy "${{ secrets.SA1_JP_DISC_URL }}" -O /tmp/sa1_disc.zip
           unzip -q /tmp/sa1_disc.zip -d orig/
+          if [ -d "orig/Sonic Adventure (Japan)" ]; then
+            mv "orig/Sonic Adventure (Japan)"/* orig/
+            rmdir "orig/Sonic Adventure (Japan)"
+          fi
+
 
       - name: Generate disc data (build/gen/) and build Android native objects
         env:
