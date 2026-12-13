@@ -77,15 +77,15 @@ def is_marked_member(node, marked_fields, marked_ids):
                 return True
     return False
 
-def is_marked_lvalue(node, marked_fields, marked_ids):
+def is_marked_lvalue(node, marked_fields, marked_ids, ptr_fields, ptr_ids):
     u = unwrap(node)
     if not isinstance(u, dict):
         return None
     if is_marked_member(u, marked_fields, marked_ids):
         return u.get('type', {}).get('qualType', 'void *')
-        if u.get('kind') == 'ArraySubscriptExpr':
+    if u.get('kind') == 'ArraySubscriptExpr':
         children = u.get('inner', [])
-        if children and is_marked_member(unwrap(children[0]), ptr_to_ref32_fields, ptr_to_ref32_ids):
+        if children and is_marked_member(unwrap(children[0]), ptr_fields, ptr_ids):
             return 'void *'
     return None
 
@@ -170,7 +170,7 @@ def lower_file(clang_cmd, i_path):
             children = node.get('inner', [])
             if len(children) == 2:
                 lhs, rhs = children
-                if is_marked_lvalue(lhs, marked_fields, marked_ids) is not None:
+                if is_marked_lvalue(lhs, marked_fields, marked_ids, ptr_to_ref32_fields, ptr_to_ref32_ids) is not None:
                     walk(lhs, skip_this_lvalue=True)
                     rspan = get_span(rhs)
                     if rspan:
@@ -182,7 +182,7 @@ def lower_file(clang_cmd, i_path):
         if not skip_this_lvalue and kind == 'ImplicitCastExpr' and node.get('castKind') == 'LValueToRValue':
             children = node.get('inner', [])
             if children:
-                qtype = is_marked_lvalue(children[0], marked_fields, marked_ids)
+                qtype = is_marked_lvalue(children[0], marked_fields, marked_ids, ptr_to_ref32_fields, ptr_to_ref32_ids)
                 if qtype is not None:
                     u = unwrap(children[0])
                     if is_marked_member(u, ptr_to_ref32_fields, ptr_to_ref32_ids):
