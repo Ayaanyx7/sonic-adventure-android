@@ -40,11 +40,12 @@ jobs:
             unzip -j /tmp/sdl3-aar.zip "SDL3-3.4.22.aar" -d android/app/libs/
           fi
 
-      - name: Extract Japanese v1.007 disc into orig/ (from secret URL)
+      - name: Extract Japanese v1.007 disc into orig/ (from Google Drive)
         if: ${{ secrets.SA1_JP_DISC_URL != '' }}
         run: |
+          pip install -q gdown
           mkdir -p orig
-          curl -L "${{ secrets.SA1_JP_DISC_URL }}" -o /tmp/sa1_disc.zip
+          gdown --fuzzy "${{ secrets.SA1_JP_DISC_URL }}" -O /tmp/sa1_disc.zip
           unzip -q /tmp/sa1_disc.zip -d orig/
 
       - name: Generate disc data (build/gen/) and build Android native objects
