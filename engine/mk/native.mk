@@ -19,6 +19,7 @@
 # displacement. lld links no partial object, so a program's partial link and
 # its copy are coff.py's
 NATIVE_HOST ?= linux
+export NATIVE_HOST
 NATIVE_WINDOWS := $(filter windows,$(NATIVE_HOST))
 NATIVE_ANDROID := $(filter android,$(NATIVE_HOST))
 NATIVE    ?= build/engine/native$(if $(NATIVE_WINDOWS),-windows)$(if $(NATIVE_ANDROID),-android)
