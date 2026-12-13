@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
-"""Lower 32-bit pointer fields to Uint32 + native_widen/native_narrow on AArch64."""
+"""Lower 32-bit pointer fields to sa_ref32_t + sa_widen32/sa_narrow32 on AArch64."""
 
 import json
-import re
 import subprocess
 import sys
 from pathlib import Path
@@ -24,38 +23,49 @@ def parse_ast(clang_cmd, src_path):
         sys.exit(f"arm64_refs: clang AST dump failed for {src_path}:\n{proc.stderr}")
     return json.loads(proc.stdout)
 
-def get_span(node, file_bytes):
-    r = node.get('range', {})
-    b, e = r.get('begin', {}), r.get('end', {})
-    boff = b.get('offset') if 'offset' in b else b.get('expansionLoc', {}).get('offset')
-    eoff = e.get('offset') if 'offset' in e else e.get('expansionLoc', {}).get('offset')
-    etok = e.get('tokLen') if 'tokLen' in e else e.get('expansionLoc', {}).get('tokLen', 0)
-    if boff is None or eoff is None:
+def loc_offset(loc, is_end=False):
+    if not isinstance(loc, dict):
         return None
-    return (boff, eoff + etok)
+    if 'spellingLoc' in loc:
+        loc = loc['spellingLoc']
+    elif 'expansionLoc' in loc:
+        loc = loc['expansionLoc']
+    if 'offset' not in loc:
+        return None
+    return loc['offset'] + (loc.get('tokLen', 0) if is_end else 0)
 
-def collect_marked_fields(ast):
-    """Find every FieldDecl whose type contains our __sa_ref32__ marker typedef."""
-    fields = {}
-    def walk(node):
-        if not isinstance(node, dict):
-            return
-        if node.get('kind') == 'FieldDecl':
-            qtype = node.get('type', {}).get('qualType', '')
-            if 'sa_ref32_ptr' in qtype:
-                fields[node['id']] = qtype
-        for child in node.get('inner', []):
-            walk(child)
-    walk(ast)
-    return fields
+def get_span(node):
+    r = node.get('range', {})
+    boff = loc_offset(r.get('begin'), False)
+    eoff = loc_offset(r.get('end'), True)
+    if boff is None or eoff is None or boff > eoff:
+        return None
+    return (boff, eoff)
+
+def unwrap(node):
+    while isinstance(node, dict) and node.get('kind') in ('ParenExpr', 'ImplicitCastExpr'):
+        inner = node.get('inner')
+        if not inner:
+            break
+        node = inner[0]
+    return node
+
+def is_marked_lvalue(node, marked_ids):
+    u = unwrap(node)
+    if not isinstance(u, dict):
+        return None
+    if u.get('kind') == 'MemberExpr' and u.get('referencedDecl', {}).get('id') in marked_ids:
+        return u.get('type', {}).get('qualType', 'void *')
+    if u.get('kind') == 'ArraySubscriptExpr':
+        children = u.get('inner', [])
+        if children:
+            base = unwrap(children[0])
+            if base and base.get('kind') == 'MemberExpr' and base.get('referencedDecl', {}).get('id') in marked_ids:
+                return u.get('type', {}).get('qualType', 'void *')
+    return None
 
 def lower_file(clang_cmd, i_path):
     src = Path(i_path).read_bytes()
-    # Replace __sa_ref32__ markers with a pointer typedef so Clang parses normally
-    text = src.decode('utf-8', errors='surrogateescape')
-    header = "typedef void *sa_ref32_ptr;\n"
-    # Turn marked pointer fields into normal pointers during AST parse, tagged via macro
-    # Better: marks.py emits `/*REF32*/` right before the field name!
     ast = parse_ast(clang_cmd, i_path)
     marked_ids = set()
 
@@ -63,23 +73,23 @@ def lower_file(clang_cmd, i_path):
         if not isinstance(node, dict):
             return
         if node.get('kind') == 'FieldDecl':
-            span = get_span(node, src)
+            span = get_span(node)
             if span and b'/*REF32*/' in src[span[0]:span[1]]:
                 marked_ids.add(node['id'])
         for c in node.get('inner', []):
             find_marked(c)
     find_marked(ast)
 
-    edits = []  # (start, end, replacement)
+    edits = []
 
-    def walk(node, is_lvalue_write=False, is_addrof=False):
+    def walk(node, skip_lvalue_read=False):
         if not isinstance(node, dict):
             return
         kind = node.get('kind')
 
         # 1. Rewrite marked FieldDecl declarations to `sa_ref32_t name;`
         if kind == 'FieldDecl' and node['id'] in marked_ids:
-            span = get_span(node, src)
+            span = get_span(node)
             if span:
                 name = node.get('name', '')
                 qtype = node.get('type', {}).get('qualType', '')
@@ -87,36 +97,39 @@ def lower_file(clang_cmd, i_path):
                 edits.append((span[0], span[1], f"sa_ref32_t {name}{arr}"))
             return
 
-        # 2. Handle assignments `lhs = rhs` where lhs is a marked MemberExpr
+        # 2. Handle assignments `lhs = rhs` where lhs is a marked MemberExpr or element of one
         if kind == 'BinaryOperator' and node.get('opcode') == '=':
-            lhs, rhs = node.get('inner', [None, None])
-            if lhs and lhs.get('kind') == 'MemberExpr' and lhs.get('referencedDecl', {}).get('id') in marked_ids:
-                walk(lhs, is_lvalue_write=True)
-                rspan = get_span(rhs, src)
-                if rspan:
-                    rtext = src[rspan[0]:rspan[1]].decode('utf-8', errors='surrogateescape')
-                    edits.append((rspan[0], rspan[1], f"sa_narrow32((const void *)({rtext}))"))
-                walk(rhs, is_lvalue_write=False)
-                return
+            children = node.get('inner', [])
+            if len(children) == 2:
+                lhs, rhs = children
+                if is_marked_lvalue(lhs, marked_ids) is not None:
+                    walk(lhs, skip_lvalue_read=True)
+                    rspan = get_span(rhs)
+                    if rspan:
+                        rtext = src[rspan[0]:rspan[1]].decode('utf-8', errors='surrogateescape')
+                        edits.append((rspan[0], rspan[1], f"sa_narrow32((const void *)({rtext}))"))
+                    walk(rhs, skip_lvalue_read=False)
+                    return
 
-        # 3. Handle reads of marked MemberExpr (wrapped in ImplicitCastExpr LValueToRValue)
-        if kind == 'ImplicitCastExpr' and node.get('castKind') == 'LValueToRValue':
-            inner = node.get('inner', [None])[0]
-            if inner and inner.get('kind') == 'MemberExpr' and inner.get('referencedDecl', {}).get('id') in marked_ids:
-                span = get_span(node, src)
-                if span:
-                    orig = src[span[0]:span[1]].decode('utf-8', errors='surrogateescape')
-                    qtype = inner.get('type', {}).get('qualType', 'void *')
-                    edits.append((span[0], span[1], f"(({qtype})sa_widen32({orig}))"))
-                walk(inner, is_lvalue_write=True)
-                return
+        # 3. Handle reads of marked MemberExpr or element of one (LValueToRValue)
+        if not skip_lvalue_read and kind == 'ImplicitCastExpr' and node.get('castKind') == 'LValueToRValue':
+            children = node.get('inner', [])
+            if children:
+                qtype = is_marked_lvalue(children[0], marked_ids)
+                if qtype is not None:
+                    span = get_span(node)
+                    if span:
+                        orig = src[span[0]:span[1]].decode('utf-8', errors='surrogateescape')
+                        edits.append((span[0], span[1], f"(({qtype})sa_widen32({orig}))"))
+                    walk(children[0], skip_lvalue_read=True)
+                    return
 
         for child in node.get('inner', []):
-            walk(child, is_lvalue_write=False)
+            walk(child, skip_lvalue_read=False)
 
     walk(ast)
 
-    # Apply non-overlapping innermost-first edits
+    # Apply non-overlapping edits (outermost wrapper first, then inner children)
     edits.sort(key=lambda e: (e[0], -(e[1] - e[0])))
     filtered = []
     last_end = -1
