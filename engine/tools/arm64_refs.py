@@ -50,9 +50,19 @@ def unwrap(node):
         node = inner[0]
     return node
 
-def record_tag(qtype):
-    m = re.search(r'\b(?:struct|union)\s+(\w+)', qtype)
-    return m.group(1) if m else ''
+def record_tags(type_obj):
+    if not isinstance(type_obj, dict):
+        return set()
+    tags = set()
+    for key in ('qualType', 'desugaredQualType'):
+        qt = type_obj.get(key, '')
+        m = re.search(r'\b(?:struct|union)\s+(\w+)', qt)
+        if m:
+            tags.add(m.group(1))
+        m2 = re.match(r'^\s*(?:const\s+|volatile\s+)*(\w+)\s*\*?\s*$', qt)
+        if m2:
+            tags.add(m2.group(1))
+    return tags
 
 def is_marked_member(node, marked_fields, marked_ids):
     if not isinstance(node, dict) or node.get('kind') != 'MemberExpr':
@@ -61,9 +71,11 @@ def is_marked_member(node, marked_fields, marked_ids):
         return True
     fname = node.get('name', '')
     base = node.get('inner', [None])[0]
-    btype = base.get('type', {}).get('qualType', '') if isinstance(base, dict) else ''
-    tag = record_tag(btype)
-    return bool(tag) and (tag, fname) in marked_fields
+    if isinstance(base, dict):
+        for tag in record_tags(base.get('type', {})):
+            if (tag, fname) in marked_fields:
+                return True
+    return False
 
 def is_marked_lvalue(node, marked_fields, marked_ids):
     u = unwrap(node)
@@ -82,21 +94,39 @@ def lower_file(clang_cmd, i_path):
     ast = parse_ast(clang_cmd, i_path)
     marked_ids = set()
     marked_fields = set()
+    record_id_to_fields = {}
 
-    def find_marked(node, current_record=''):
+    def find_marked(node, current_record_id='', current_record_name=''):
         if not isinstance(node, dict):
             return
         kind = node.get('kind')
         if kind == 'RecordDecl':
-            current_record = node.get('name', '')
+            current_record_id = node.get('id', '')
+            current_record_name = node.get('name', '')
+        elif kind == 'TypedefDecl':
+            # Link typedef name (e.g. NJS_MODEL) to the RecordDecl it wraps
+            tname = node.get('name', '')
+            owned = node.get('ownedTagDecl', {}).get('id', '')
+            if owned and tname:
+                for fname in record_id_to_fields.get(owned, ()):
+                    marked_fields.add((tname, fname))
+            desug = node.get('type', {}).get('desugaredQualType', '')
+            m = re.search(r'\b(?:struct|union)\s+(\w+)', desug)
+            if m and tname:
+                for (rname, fname) in list(marked_fields):
+                    if rname == m.group(1):
+                        marked_fields.add((tname, fname))
         elif kind == 'FieldDecl':
             span = get_span(node, prefer_spelling=True)
             if span and b'/*REF32*/' in src[span[0]:span[1]]:
                 marked_ids.add(node['id'])
-                if current_record:
-                    marked_fields.add((current_record, node.get('name', '')))
+                fname = node.get('name', '')
+                if current_record_id:
+                    record_id_to_fields.setdefault(current_record_id, set()).add(fname)
+                if current_record_name:
+                    marked_fields.add((current_record_name, fname))
         for c in node.get('inner', []):
-            find_marked(c, current_record)
+            find_marked(c, current_record_id, current_record_name)
     find_marked(ast)
 
     edits = {}
@@ -139,8 +169,9 @@ def lower_file(clang_cmd, i_path):
                     if span:
                         edits[span] = ('wrap', (f"(({qtype})sa_widen32(", "))"))
                     u = unwrap(children[0])
-                    if isinstance(u, dict) and u.get('inner'):
-                        walk(u['inner'][0], skip_this_lvalue=False)
+                    if isinstance(u, dict):
+                        for sub in u.get('inner', []):
+                            walk(sub, skip_this_lvalue=False)
                     return
 
         for child in node.get('inner', []):
