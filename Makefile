@@ -135,7 +135,7 @@ endif
 # either: they change which tables make dc-order writes. REGION has
 # build/region.txt, which rebuilds nothing: it stops a make of another
 # region. Change a setting in the file that sets it
-SETTINGS := CC WIBO R10 R26 R32 V51R03 REGION SH_ELF V SEARCH PACK MAKE HUNG GRACE
+SETTINGS := CC WIBO R10 R26 R32 V51R03 REGION SH_ELF V SEARCH PACK MAKE HUNG GRACE NATIVE_HOST ANDROID_NDK_BIN
 GIVEN := $(foreach v,$(.VARIABLES),$(if $(filter command line,$(origin $v)),$v))
 ifneq ($(filter-out $(SETTINGS),$(GIVEN)),)
 $(error $(filter-out $(SETTINGS),$(GIVEN)): make takes no such setting; make help lists those it takes)
