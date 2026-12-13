@@ -97,6 +97,12 @@ def is_marked_lvalue(node, marked_fields, marked_ids, ptr_fields, ptr_ids):
             bqt = base.get('type', {}).get('qualType', '') if isinstance(base, dict) else ''
             if is_marked_member(base, ptr_fields, ptr_ids) or ('[' in bqt and '*' in bqt and is_marked_member(base, marked_fields, marked_ids)):
                 return 'void *'
+    if u.get('kind') == 'UnaryOperator' and u.get('opcode') == '*':
+        children = u.get('inner', [])
+        if children:
+            base = unwrap(children[0])
+            if is_marked_member(base, ptr_fields, ptr_ids):
+                return 'void *'
     return None
 
 def lower_file(clang_cmd, i_path):
