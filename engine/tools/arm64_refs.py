@@ -24,7 +24,6 @@ def parse_ast(clang_cmd, src_path):
     return json.loads(proc.stdout)
 
 def loc_offset(loc, is_end=False):
-def loc_offset(loc, is_end=False):
     if not isinstance(loc, dict):
         return None
     if 'expansionLoc' in loc:
