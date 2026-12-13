@@ -24,13 +24,9 @@ def parse_ast(clang_cmd, src_path):
     return json.loads(proc.stdout)
 
 def loc_offset(loc, is_end=False):
-    if not isinstance(loc, dict):
-        return None
-    if 'expansionLoc' in loc:
-        loc = loc['expansionLoc']
-    elif 'spellingLoc' in loc:
-        loc = loc['spellingLoc']
-    if 'offset' not in loc:
+    while isinstance(loc, dict) and ('expansionLoc' in loc or 'spellingLoc' in loc):
+        loc = loc.get('expansionLoc') or loc.get('spellingLoc')
+    if not isinstance(loc, dict) or 'offset' not in loc:
         return None
     return loc['offset'] + (loc.get('tokLen', 0) if is_end else 0)
 
