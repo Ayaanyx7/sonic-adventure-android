@@ -62,12 +62,32 @@ jobs:
           EOF
           fi
 
+      - name: Restore build cache
+        id: build-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            build
+            tools
+          key: sa1-build-${{ hashFiles('Makefile', 'tools/**', 'engine/native/stubs.txt') }}
+          restore-keys: |
+            sa1-build-
+            
       - name: Generate disc data (build/gen/) and build Android native objects
         env:
           ANDROID_NDK_BIN: ${{ env.ANDROID_HOME }}/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin
         run: |
           make -j$(nproc) orig/1ST_READ.BIN
           make -j$(nproc) NATIVE_HOST=android ANDROID_NDK_BIN="$ANDROID_NDK_BIN" android-objs
+
+      - name: Save build cache (even on failure)
+        if: always() && steps.build-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            build
+            tools
+          key: sa1-build-${{ hashFiles('Makefile', 'tools/**', 'engine/native/stubs.txt') }}
 
       - name: Build Debug APK with Gradle
         working-directory: android
