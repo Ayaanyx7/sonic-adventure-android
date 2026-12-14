@@ -96,7 +96,7 @@ def is_marked_lvalue(node, marked_fields, marked_ids, ptr_fields, ptr_ids):
             base = unwrap(children[0])
             bqt = base.get('type', {}).get('qualType', '') if isinstance(base, dict) else ''
             if is_marked_member(base, ptr_fields, ptr_ids) or ('[' in bqt and '*' in bqt and is_marked_member(base, marked_fields, marked_ids)):
-                return 'void *'
+                return u.get('type', {}).get('qualType', 'void *')
     if u.get('kind') == 'UnaryOperator' and u.get('opcode') == '*':
         children = u.get('inner', [])
         if children:
