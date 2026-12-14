@@ -64,6 +64,8 @@ if(EXISTS "${NATIVE_OUT}/aliases.txt")
 endif()
 
 target_link_options(main PRIVATE
+    -Wl,-z,notext
+    -Wl,--no-relax
     -Wl,--export-dynamic
     -Wl,--defsym,syCacheICI_P2_=0x10b0000000
     -Wl,--wrap=pad_scan
