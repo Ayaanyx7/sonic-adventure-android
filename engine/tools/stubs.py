@@ -198,7 +198,7 @@ def main(out, *args):
             called.update(m[1] for m in re.finditer(
                 r'R_(?:X86_64_PLT32|386_PLT32|386_PC32|AARCH64_CALL26|AARCH64_JUMP26)\s+\S+\s+(\w+)',
                 run.stdout))
-                                                    run.stdout))
+
     ends = {WORK[image][0]: Config(image).span()[1] for image in WORK}
     # a name the slice reads where COFF's library gives code is the game's
     # own, as SHC's _errno is a word and the UCRT's a function
