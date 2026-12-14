@@ -45,7 +45,11 @@
 
 #include "native.h"
 #ifdef __ANDROID__
+#include <sys/syscall.h>
 extern const char *SDL_GetAndroidExternalStoragePath(void);
+static inline int memfd_create(const char *name, unsigned int flags) {
+    return (int)syscall(__NR_memfd_create, name, flags);
+}
 #endif
 
 #define RAM_SIZE 0x01000000
