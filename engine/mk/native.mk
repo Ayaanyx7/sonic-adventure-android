@@ -194,7 +194,7 @@ NATIVE_GEN_INC  := sdk/include $(addprefix $(NATIVE_TREE)/,src modules)
 # under engine/native/
 NATIVE_GAME_C := $(sort $(filter src/%.c modules/%.c events/%.c,$(shell awk '!/^#/ && NF { print $$1 }' \
 	$(NATIVE_IMAGES:%=$(CONFIG)/%/splits.txt))) $(NONMATCHING_C))
-NATIVE_SHIM_C := $(filter-out $(if $(NATIVE_ANDROID),engine/native/runner.c),$(wildcard engine/native/*.c))
+NATIVE_SHIM_C := $(wildcard engine/native/*.c)
 # The game adapter, which turns the game's draws into the contracts' records.
 # It reads Ninja's state by the game's own headers, as the slice compiles
 # them. play.c is the front end's, which play's link names itself
@@ -293,6 +293,9 @@ $(NATIVE)/obj/gen/%.o: build/gen/%.c $(NATIVE_PASSES)
 NATIVE_SYSTEM := $(if $(NATIVE_WINDOWS),--sysroot=$(LLVM_MINGW))
 NATIVE_HOST_CFLAGS := $(NATIVE_ARCH) $(NATIVE_SYSTEM) -std=gnu17 -O1 -g -fms-extensions -fno-strict-aliasing -ffp-contract=off -frounding-math \
 	-DNATIVE_DOMAIN=$(NATIVE_DOMAIN)ULL -Iengine/native -Iengine/sa1 -I$(ENGINE_INCLUDE) $(PLAY_MATH_INCLUDE)
+ifneq ($(NATIVE_ANDROID),)
+NATIVE_HOST_CFLAGS += -I/tmp/sdl3/prefab/modules/SDL3-shared/include
+endif
 # Each object's .d file names the headers its compile read, as an object of
 # the game's C does
 $(NATIVE)/obj/engine/native/%.o: engine/native/%.c engine/tools/refs.py $(NATIVE_NEEDS) $(NATIVE_HEADERS)
@@ -468,12 +471,18 @@ $(NATIVE)/disc.o: $(NATIVE)/disc.c engine/native/native.h $(NATIVE_NEEDS)
 # and a read finds zeros. The tables give what stubs.py places in the domain,
 # and play's link gives the engine's calls. A name with no row fails the
 # build, and so does a row no object needs
+ANDROID_SYSROOT_LIB := $(abspath $(ANDROID_NDK_BIN)/../sysroot/usr/lib/aarch64-linux-android/24)
+ANDROID_COMPILER_RT := $(wildcard $(abspath $(ANDROID_NDK_BIN)/..)/lib/clang/*/lib/linux/libclang_rt.builtins-aarch64-android.a)
+ANDROID_STUB_LIBS := $(ANDROID_SYSROOT_LIB)/libc.so $(ANDROID_SYSROOT_LIB)/libm.so $(ANDROID_COMPILER_RT)
+
 $(NATIVE)/stubs.c: $(NATIVE_LINK_OBJ) engine/tools/stubs.py engine/native/stubs.txt engine/tools/coff.py \
 		$(NATIVE_MEMORY) $(CONFIG)/1st_read/symbols.txt $(CONFIG)/1st_read/imports.txt \
 		$(foreach i,advertise b_robo b_e101_r loader,$(CONFIG)/$i/splits.txt) $(NATIVE_LINKED) $(NATIVE_EXPLORED)
 	@$(call status,stubs,$@)
 	$(Q)NM=$(NATIVE_NM) python3 engine/tools/stubs.py $@ $(NATIVE_LINK_OBJ) --aliases $(NATIVE)/aliases.txt \
-		--base $(NATIVE_DOMAIN) $(if $(NATIVE_WINDOWS),--libraries $(NATIVE_LIBRARIES)) $(NATIVE_EXPLORING)
+		--base $(NATIVE_DOMAIN) $(if $(NATIVE_WINDOWS),--libraries $(NATIVE_LIBRARIES)) \
+		$(if $(NATIVE_ANDROID),--libraries $(ANDROID_STUB_LIBS)) $(NATIVE_EXPLORING)
+
 # Windows' C library: the UCRT's, mingw's, its POSIX clocks' and compiler-rt's
 NATIVE_LIBRARIES = $(addprefix $(LLVM_MINGW)/x86_64-w64-mingw32/lib/,libucrt.a libmingwex.a libmingw32.a \
 	libwinpthread.a libkernel32.a) $(wildcard $(LLVM_MINGW)/lib/clang/*/lib/windows/libclang_rt.builtins-x86_64.a)
