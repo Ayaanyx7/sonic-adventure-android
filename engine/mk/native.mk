@@ -566,7 +566,7 @@ $(NATIVE)/sa1_game.o: $(NATIVE_LINK_OBJ) $(NATIVE)/stubs.o $(NATIVE)/obj/engine/
 	@$(call status,link,$@)
 	$(Q)$(NATIVE_CC) -r -nostdlib -o $@ $(filter %.o,$^)
 
-android-objs: $(NATIVE)/sa1_game.o $(REPLAY_SHADERS)
+android-objs: $(NATIVE)/sa1_game.o $(REPLAY_SHADERS) $(VULKAN_FETCHED)
 endif
 
 # The census of what stands between the game's C and the host
