@@ -81,6 +81,7 @@ target_link_options(main PRIVATE
 
 target_link_libraries(main PRIVATE
     SDL3::SDL3
+    vulkan
     android
     log
     dl
