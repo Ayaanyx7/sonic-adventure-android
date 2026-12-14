@@ -10,6 +10,7 @@ on:
 jobs:
   build-apk:
     runs-on: ubuntu-latest
+    timeout-minutes: 360
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -69,25 +70,32 @@ jobs:
           path: |
             build
             tools
-          key: sa1-build-${{ hashFiles('Makefile', 'tools/**', 'engine/native/stubs.txt') }}
+          key: sa1-build-${{ hashFiles('Makefile', 'tools/**', 'engine/native/stubs.txt') }}-${{ github.run_id }}
           restore-keys: |
+            sa1-build-${{ hashFiles('Makefile', 'tools/**', 'engine/native/stubs.txt') }}-
             sa1-build-
-            
-      - name: Generate disc data (build/gen/) and build Android native objects
+
+      - name: Compile native objects (before link)
         env:
           ANDROID_NDK_BIN: ${{ env.ANDROID_HOME }}/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin
         run: |
           make -j$(nproc) orig/1ST_READ.BIN
-          make -j$(nproc) NATIVE_HOST=android ANDROID_NDK_BIN="$ANDROID_NDK_BIN" android-objs
+          make -j$(nproc) -k NATIVE_HOST=android ANDROID_NDK_BIN="$ANDROID_NDK_BIN" android-objs || true
 
-      - name: Save build cache (even on failure)
-        if: always() && steps.build-cache.outputs.cache-hit != 'true'
+      - name: Save build cache (right after compiling objects)
+        if: always()
         uses: actions/cache/save@v4
         with:
           path: |
             build
             tools
-          key: sa1-build-${{ hashFiles('Makefile', 'tools/**', 'engine/native/stubs.txt') }}
+          key: sa1-build-${{ hashFiles('Makefile', 'tools/**', 'engine/native/stubs.txt') }}-${{ github.run_id }}
+
+      - name: Link sa1_game.o and stubs
+        env:
+          ANDROID_NDK_BIN: ${{ env.ANDROID_HOME }}/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin
+        run: |
+          make -j$(nproc) NATIVE_HOST=android ANDROID_NDK_BIN="$ANDROID_NDK_BIN" android-objs
 
       - name: Build Debug APK with Gradle
         working-directory: android
