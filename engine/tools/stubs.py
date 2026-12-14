@@ -195,7 +195,9 @@ def main(out, *args):
     else:
         for obj in objects:
             run = subprocess.run(['readelf', '-rW', obj], capture_output=True, text=True, check=True)
-            called.update(m[1] for m in re.finditer(r'R_(?:X86_64_PLT32|386_PLT32|386_PC32)\s+\S+\s+(\w+)',
+            called.update(m[1] for m in re.finditer(
+                r'R_(?:X86_64_PLT32|386_PLT32|386_PC32|AARCH64_CALL26|AARCH64_JUMP26)\s+\S+\s+(\w+)',
+                run.stdout))
                                                     run.stdout))
     ends = {WORK[image][0]: Config(image).span()[1] for image in WORK}
     # a name the slice reads where COFF's library gives code is the game's
@@ -223,7 +225,11 @@ def main(out, *args):
         fail(*problems)
     lines = ['/* the native slice\'s stubs, as engine/tools/stubs.py writes them */',
              'void native_stub(const char *name);',
-             '#define ZERO_FLOAT __asm__ volatile("xorps %%xmm0, %%xmm0" ::: "xmm0")', '']
+             '#ifdef __aarch64__',
+             '#define ZERO_FLOAT __asm__ volatile("movi v0.2d, #0" ::: "v0")',
+             '#else',
+             '#define ZERO_FLOAT __asm__ volatile("xorps %%xmm0, %%xmm0" ::: "xmm0")',
+             '#endif', '']
     written = dict.fromkeys(KINDS, 0)
     for name in missing:
         # a row whose kind doesn't fit its name's use is one of problems, and the use decides what --explore writes
