@@ -285,7 +285,8 @@ def lower_file(clang_cmd, i_path):
     walk(ast)
 
     for s, e in strip_const_spans:
-        edits.append((s, s, 'wrap', ('__attribute__((section(".data"))) ', "")))
+        if re.search(rb'\bconst\b', src[s:e]):
+            edits.append((s, s, 'wrap', ('__attribute__((section(".data.sa1_ref32"))) ', "")))
 
     starts = {}
     ends = {}
