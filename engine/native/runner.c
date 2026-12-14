@@ -531,7 +531,6 @@ int main(int argc, char **argv)
     if (capture) {
         native_capture_open(capture);
     }
-    #ifdef __ANDROID__
 #ifdef __ANDROID__
     const char *android_dir = SDL_GetAndroidExternalStoragePath();
     if (!android_dir) {
