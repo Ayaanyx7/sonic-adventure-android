@@ -45,7 +45,7 @@
 
 #include "native.h"
 #ifdef __ANDROID__
-#include <SDL3/SDL.h>
+extern const char *SDL_GetAndroidExternalStoragePath(void);
 #endif
 
 #define RAM_SIZE 0x01000000
