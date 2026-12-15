@@ -84,7 +84,7 @@ jobs:
           make -j$(nproc) NATIVE_HOST=android ANDROID_NDK_BIN="$ANDROID_NDK_BIN" android-objs
 
       - name: Save sa1_game.o cache
-        if: steps.sa1-cache.outputs.cache-hit != 'true' && hashFiles('build/engine/native-android/sa1_game.o') != ''
+        if: always() && steps.sa1-cache.outputs.cache-hit != 'true' && hashFiles('build/engine/native-android/sa1_game.o') != ''
         uses: actions/cache/save@v4
         with:
           path: build/engine/native-android/sa1_game.o
