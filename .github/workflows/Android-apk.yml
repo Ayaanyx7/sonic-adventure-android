@@ -75,6 +75,15 @@ jobs:
             sa1-build-${{ hashFiles('Makefile', 'tools/**', 'engine/native/stubs.txt') }}-
             sa1-build-
 
+      - name: Fix cache timestamps after git checkout
+        if: steps.build-cache.outputs.cache-hit != '' || hashFiles('build/**') != ''
+        run: |
+          if [ -d build ]; then
+            # Set all repo source files to an old timestamp, then touch only files changed in the latest commit
+            find src sdk modules events loader engine config offsets -type f -exec touch -t 202001010000 {} +
+            git diff --name-only HEAD~1 HEAD 2>/dev/null | xargs -r touch
+          fi
+          
       - name: Compile native objects (before link)
         env:
           ANDROID_NDK_BIN: ${{ env.ANDROID_HOME }}/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin
