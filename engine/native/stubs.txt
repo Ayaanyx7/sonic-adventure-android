@@ -142,3 +142,6 @@ sa_present_mode                      engine       *        the picture's aspect 
 sa_audio_submit                      engine       *        the sound commands the adapter hands the engine (engine/sa1/sound.c)
 sa_audio_load                        engine       *        a sound bank, as the adapter loads one
 sa_audio_stream                      engine       *        a voice's bytes, as the adapter streams them
+
+SDL_GetAndroidExternalStoragePath engine * provided by libSDL3.so on Android
+dladdr engine * provided by libdl.so on Android
