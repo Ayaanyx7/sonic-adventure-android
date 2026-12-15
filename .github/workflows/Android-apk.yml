@@ -66,42 +66,29 @@ jobs:
           EOF
           fi
 
-      - name: Restore build cache
-        id: build-cache
+      - name: Restore sa1_game.o cache
+        id: sa1-cache
         uses: actions/cache/restore@v4
         with:
-          path: |
-            build
-            tools
-          key: sa1-build-${{ hashFiles('Makefile', 'tools/**', 'engine/native/stubs.txt') }}-${{ github.run_id }}
+          path: build/engine/native-android/sa1_game.o
+          key: sa1-obj-${{ hashFiles('src/**', 'sdk/**', 'modules/**', 'events/**', 'loader/**', 'config/**', 'offsets/**', 'engine/native/stubs.txt') }}
           restore-keys: |
-            sa1-build-${{ hashFiles('Makefile', 'tools/**', 'engine/native/stubs.txt') }}-
-            sa1-build-
+            sa1-obj-
 
-      - name: Fix cache timestamps after git checkout
-        if: steps.build-cache.outputs.cache-hit != '' || hashFiles('build/**') != ''
-        run: |
-          if [ -d build ]; then
-            # Set all repo source files to an old timestamp, then touch only files changed in the latest commit
-            find src sdk modules events loader engine config offsets -type f -exec touch -t 202001010000 {} +
-            git diff --name-only HEAD~1 HEAD 2>/dev/null | xargs -r touch
-          fi
-          
-      - name: Compile native objects (before link)
+      - name: Build and link sa1_game.o
+        if: hashFiles('build/engine/native-android/sa1_game.o') == ''
         env:
           ANDROID_NDK_BIN: ${{ env.ANDROID_HOME }}/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin
         run: |
           make -j$(nproc) orig/1ST_READ.BIN
-          make -j$(nproc) -k NATIVE_HOST=android ANDROID_NDK_BIN="$ANDROID_NDK_BIN" android-objs || true
+          make -j$(nproc) NATIVE_HOST=android ANDROID_NDK_BIN="$ANDROID_NDK_BIN" android-objs
 
-      - name: Save build cache (right after compiling objects)
-        if: always()
+      - name: Save sa1_game.o cache
+        if: steps.sa1-cache.outputs.cache-hit != 'true' && hashFiles('build/engine/native-android/sa1_game.o') != ''
         uses: actions/cache/save@v4
         with:
-          path: |
-            build
-            tools
-          key: sa1-build-${{ hashFiles('Makefile', 'tools/**', 'engine/native/stubs.txt') }}-${{ github.run_id }}
+          path: build/engine/native-android/sa1_game.o
+          key: ${{ steps.sa1-cache.outputs.cache-primary-key }}
 
       - name: Link sa1_game.o and stubs
         env:
