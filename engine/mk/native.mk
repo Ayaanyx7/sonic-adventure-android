@@ -53,10 +53,6 @@ ifneq ($(NATIVE_ANDROID),)
 NATIVE_CC := $(ANDROID_NDK_BIN)/aarch64-linux-android24-clang
 NATIVE_OBJCOPY := $(ANDROID_NDK_BIN)/llvm-objcopy
 NATIVE_DOMAIN := 0x1000000000
-NATIVE_CFLAGS += -fPIC
-NATIVE_HOST_CFLAGS += -fPIC
-NATIVE_SA1_CFLAGS += -fPIC
-NATIVE_PLAY_CFLAGS += -fPIC
 endif
 
 # What gives the slice's commands their words, beside the files each reads:
@@ -147,7 +143,7 @@ NATIVE_RESOURCE := $(shell $(NATIVE_CC) -print-resource-dir 2>/dev/null)
 NATIVE_CFLAGS := $(NATIVE_ARCH) -std=gnu89 -ffreestanding -nostdinc -isystem $(NATIVE_RESOURCE)/include -DNONMATCHING $(REGION_CPP) \
 	-include engine/native/prelude.h $(NATIVE_OPT) -g -fcommon \
 	-fno-strict-aliasing -fno-delete-null-pointer-checks -fwrapv -ffp-contract=off -fno-builtin -fms-extensions \
-	-Wno-error=return-mismatch -w $(if $(NATIVE_WINDOWS),-D_errno=sa1_errno)
+	-Wno-error=return-mismatch -w $(if $(NATIVE_WINDOWS),-D_errno=sa1_errno) $(if $(NATIVE_ANDROID),-fPIC)
 # The game's C, its data and the SDK's pass through the float pass,
 # which gives each constant and static initializer SHC's value and wraps each
 # product SHC wouldn't fuse, so -ffp-contract=on fuses as R26 and R32 do and FMA
@@ -298,7 +294,7 @@ NATIVE_SYSTEM := $(if $(NATIVE_WINDOWS),--sysroot=$(LLVM_MINGW))
 NATIVE_HOST_CFLAGS := $(NATIVE_ARCH) $(NATIVE_SYSTEM) -std=gnu17 -O1 -g -fms-extensions -fno-strict-aliasing -ffp-contract=off -frounding-math \
 	-DNATIVE_DOMAIN=$(NATIVE_DOMAIN)ULL -Iengine/native -Iengine/sa1 -I$(ENGINE_INCLUDE) $(PLAY_MATH_INCLUDE)
 ifneq ($(NATIVE_ANDROID),)
-NATIVE_HOST_CFLAGS += -I/tmp/sdl3/prefab/modules/SDL3-shared/include
+NATIVE_HOST_CFLAGS += -I/tmp/sdl3/prefab/modules/SDL3-shared/include -fPIC
 endif
 # Each object's .d file names the headers its compile read, as an object of
 # the game's C does
@@ -325,7 +321,7 @@ $(NATIVE)/obj/engine/sa1/movie.o: $(PL_MPEG_FETCHED)
 # The adapter takes the game's rounding as the game's own C does, where it
 # decides state a later draw reads. On Windows it takes none of Microsoft's
 # old names, as mingw's string.h declares strupr, and ninja.h Ninja's own
-NATIVE_SA1_CFLAGS := $(NATIVE_ARCH) $(NATIVE_SYSTEM) $(if $(NATIVE_WINDOWS),-DNO_OLDNAMES) \
+NATIVE_SA1_CFLAGS := $(NATIVE_ARCH) $(NATIVE_SYSTEM) $(if $(NATIVE_WINDOWS),-DNO_OLDNAMES) $(if $(NATIVE_ANDROID),-fPIC) \
 	-DNATIVE_DOMAIN=$(NATIVE_DOMAIN)ULL -std=gnu17 -O2 -g -fms-extensions \
 	-fno-strict-aliasing -ffp-contract=off -frounding-math \
 	-DNONMATCHING $(REGION_CPP) -include engine/native/prelude.h -idirafter sdk/include -Isdk -Isrc -Iengine/native -Iengine/sa1 \
@@ -523,7 +519,7 @@ endif
 # goes to the backend in the process through SA1's client, and its pads come
 # from it. Run with a disc and a count of vsyncs alone, it opens no engine
 NATIVE_PLAY_CFLAGS := $(NATIVE_ARCH) $(NATIVE_SYSTEM) -std=gnu17 -O2 -g -Wall -Wextra -Werror -Iengine/native \
-	-Iengine/sa1 -I$(ENGINE_INCLUDE) -DNATIVE_BUILD_IMAGES='"$(abspath build/dc)"'
+	-Iengine/sa1 -I$(ENGINE_INCLUDE) -DNATIVE_BUILD_IMAGES='"$(abspath build/dc)"' $(if $(NATIVE_ANDROID),-fPIC)
 $(NATIVE)/obj/engine/sa1/play.o: engine/sa1/play.c $(NATIVE_NEEDS) $(NATIVE_HEADERS)
 	@$(call status,native,$<)
 	$(Q)mkdir -p $(@D)
