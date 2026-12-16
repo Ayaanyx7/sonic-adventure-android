@@ -31,18 +31,46 @@ set(ENGINE_CPP_FILES
 set(WEAK_OBJ "${CMAKE_CURRENT_BINARY_DIR}/sa1_game_weak.o")
 set(ABS_LD "${CMAKE_CURRENT_BINARY_DIR}/dc_abs.ld")
 set(GEN_LD_PY "${CMAKE_CURRENT_BINARY_DIR}/gen_dc_abs.py")
-file(WRITE "${GEN_LD_PY}" [=[
-import subprocess, sys
+file( WRITE "${GEN_LD_PY}" [=[
+import shutil, struct, subprocess, sys
+
 nm, objcopy, src, dst, ld = sys.argv[1:6]
 out = subprocess.check_output([nm, '-g', src], text=True)
 syms = [(int(p[0], 16), p[2]) for line in out.splitlines() if len(p := line.split()) == 3 and p[1] == 'A']
+abs_names = {name for _, name in syms}
+
 with open(ld, "w") as out_f:
     out_f.write("syCacheICI_P2_ = 0x10b0000000;\n")
     for addr, sym in syms:
         out_f.write(f"{sym} = {hex(addr)};\n")
-extra = [x for _, sym in syms for x in ("-N", sym)]
-subprocess.check_call([objcopy, "--weaken", *extra, src, dst])
+
+# First weaken globals as before
+subprocess.check_call([objcopy, "--weaken", src, dst])
+
+# Patch ELF64 symtab: convert SHN_ABS (0xfff1) symbols in abs_names to SHN_UNDEF (0)
+data = bytearray(open(dst, "rb").read())
+e_shoff, = struct.unpack_from("<Q", data, 0x28)
+e_shentsize, e_shnum = struct.unpack_from("<HH", data, 0x3A)
+
+for i in range(e_shnum):
+    sh = e_shoff + i * e_shentsize
+    sh_type, = struct.unpack_from("<I", data, sh + 0x04)
+    if sh_type == 2:  # SHT_SYMTAB
+        sh_offset, sh_size = struct.unpack_from("<QQ", data, sh + 0x18)
+        sh_link, _, _, sh_entsize = struct.unpack_from("<IIQQ", data, sh + 0x28)
+        str_off, = struct.unpack_from("<Q", data, e_shoff + sh_link * e_shentsize + 0x18)
+        for off in range(sh_offset, sh_offset + sh_size, sh_entsize):
+            st_name, st_info, st_other, st_shndx, st_value, st_size = struct.unpack_from("<IBBHQQ", data, off)
+            if st_shndx == 0xFFF1:  # SHN_ABS
+                end = data.find(b"\x00", str_off + st_name)
+                name = data[str_off + st_name:end].decode("utf-8", "replace")
+                if name in abs_names:
+                    # Set st_shndx = 0 (SHN_UNDEF), st_value = 0
+                    struct.pack_into("<HQ", data, off + 6, 0, 0)
+
+open(dst, "wb").write(data)
 ]=])
+
 execute_process(COMMAND python3 "${GEN_LD_PY}" "${CMAKE_NM}" "${CMAKE_OBJCOPY}" "${NATIVE_OUT}/sa1_game.o" "${WEAK_OBJ}" "${ABS_LD}" COMMAND_ERROR_IS_FATAL ANY)
 
 add_library(main SHARED
