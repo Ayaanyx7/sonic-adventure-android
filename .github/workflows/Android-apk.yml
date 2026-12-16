@@ -103,11 +103,6 @@ jobs:
             tools/vulkan
           key: ${{ steps.sa1-cache.outputs.cache-primary-key }}
 
-      - name: Link sa1_game.o and stubs
-        env:
-          ANDROID_NDK_BIN: ${{ env.ANDROID_HOME }}/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin
-        run: |
-          make -j$(nproc) NATIVE_HOST=android ANDROID_NDK_BIN="$ANDROID_NDK_BIN" android-objs
 
       - name: Build Debug APK with Gradle
         working-directory: android
