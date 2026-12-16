@@ -41,11 +41,12 @@ abs_names = {name for _, name in syms}
 
 with open(ld, "w") as out_f:
     out_f.write("syCacheICI_P2_ = 0x10b0000000;\n")
+    out_f.write("PROVIDE(eggmanrobo_land = 0);\n")
     for addr, sym in syms:
         out_f.write(f"{sym} = {hex(addr)};\n")
 
 # First weaken globals as before
-subprocess.check_call([objcopy, "--weaken", src, dst])
+subprocess.check_call([objcopy, "--weaken", "--globalize-symbol=eggmanrobo_land", src, dst])
 
 # Patch ELF64 symtab: convert SHN_ABS (0xfff1) symbols in abs_names to SHN_UNDEF (0)
 data = bytearray(open(dst, "rb").read())
@@ -112,7 +113,6 @@ endif()
 
 target_link_options(main PRIVATE
     -Wl,-T,${ABS_LD}
-    -Wl,-u,eggmanrobo_land
     -Wl,--no-relax
     -Wl,--export-dynamic
     -Wl,--wrap=pad_scan
