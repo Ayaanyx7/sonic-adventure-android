@@ -67,6 +67,8 @@ for i in range(e_shnum):
                 if name in abs_names:
                     # Set st_shndx = 0 (SHN_UNDEF), st_value = 0
                     struct.pack_into("<HQ", data, off + 6, 0, 0)
+            elif st_shndx != 0 and (st_info & 0xF) != 3:  # Defined non-SECTION symbols -> STV_HIDDEN
+                data[off + 5] = (st_other & ~0x3) | 2
 
 open(dst, "wb").write(data)
 ]=])
@@ -110,7 +112,6 @@ endif()
 
 target_link_options(main PRIVATE
     -Wl,-T,${ABS_LD}
-    -Wl,-Bsymbolic
     -Wl,-u,eggmanrobo_land
     -Wl,--no-relax
     -Wl,--export-dynamic
