@@ -528,7 +528,11 @@ int main(int argc, char **argv)
             return 2;
         }
     }
+#ifdef __ANDROID__
+    engine_opens = 1;
+#else
     engine_opens = later_count || front;
+#endif
     if (native_hook_run_start()) {
         recorded = 1;
     }
@@ -551,6 +555,11 @@ int main(int argc, char **argv)
     native_disc =
         front ? settings_disc ? settings_disc : NATIVE_BUILD_DISC : argv[1];
     if (!(first = native_disc_file("1ST_READ.BIN"))) {
+        #ifdef __ANDROID__
+        if (front) {
+            return 0;
+        }
+#endif
         snprintf(words, sizeof words,
                  "no disc at %s: %s%s names the directory that holds the "
                  "disc's files, 1ST_READ.BIN among them",
