@@ -36,12 +36,12 @@ import subprocess, sys
 nm, objcopy, src, dst, ld = sys.argv[1:6]
 out = subprocess.check_output([nm, '-g', src], text=True)
 syms = [(int(p[0], 16), p[2]) for line in out.splitlines() if len(p := line.split()) == 3 and p[1] == 'A']
-with open(ld, 'w') as f:
-    f.write('SECTIONS {\n  .dc_abs 0x8c000000 (NOLOAD) : {\n    syCacheICI_P2_ = . + 0x1024000000;\n')
-    for addr, name in syms:
-        f.write(f'    {name} = . + {hex(addr - 0x8c000000)};\n')
-    f.write('  }\n}\n')
-subprocess.check_call([objcopy, '--weaken', src, dst])
+with open(ld_out, "w") as out_f:
+    out_f.write("syCacheICI_P2_ = 0x10b0000000;\n")
+    for addr, sym in abs_list:
+        out_f.write(f"{sym} = {hex(addr)};\n")
+extra = [x for _, sym in abs_list for x in ("-N", sym)]
+subprocess.check_call([objcopy, "--weaken", *extra, src_o, dst_o])
 ]=])
 execute_process(COMMAND python3 "${GEN_LD_PY}" "${CMAKE_NM}" "${CMAKE_OBJCOPY}" "${NATIVE_OUT}/sa1_game.o" "${WEAK_OBJ}" "${ABS_LD}" COMMAND_ERROR_IS_FATAL ANY)
 
@@ -81,9 +81,7 @@ if(EXISTS "${NATIVE_OUT}/aliases.txt")
 endif()
 
 target_link_options(main PRIVATE
-    -Wl,-Bsymbolic
     -Wl,-T,${ABS_LD}
-    -Wl,-z,notext
     -Wl,--no-relax
     -Wl,--export-dynamic
     -Wl,--wrap=pad_scan
