@@ -85,11 +85,9 @@ jobs:
             build/engine/replay
             tools/vulkan
           key: sa1-obj-${{ hashFiles('src/**', 'sdk/**', 'modules/**', 'events/**', 'loader/**', 'config/**', 'offsets/**', 'engine/native/stubs.txt') }}
-          restore-keys: |
-            sa1-obj-
 
       - name: Build and link sa1_game.o
-        if: hashFiles('build/engine/native-android/sa1_game.o') == ''
+        if: steps.sa1-cache.outputs.cache-hit != 'true'
         env:
           ANDROID_NDK_BIN: ${{ env.ANDROID_HOME }}/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin
         run: |
