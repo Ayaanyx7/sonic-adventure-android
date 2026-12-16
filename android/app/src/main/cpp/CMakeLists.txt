@@ -36,12 +36,12 @@ import subprocess, sys
 nm, objcopy, src, dst, ld = sys.argv[1:6]
 out = subprocess.check_output([nm, '-g', src], text=True)
 syms = [(int(p[0], 16), p[2]) for line in out.splitlines() if len(p := line.split()) == 3 and p[1] == 'A']
-with open(ld_out, "w") as out_f:
+with open(ld, "w") as out_f:
     out_f.write("syCacheICI_P2_ = 0x10b0000000;\n")
-    for addr, sym in abs_list:
+    for addr, sym in syms:
         out_f.write(f"{sym} = {hex(addr)};\n")
-extra = [x for _, sym in abs_list for x in ("-N", sym)]
-subprocess.check_call([objcopy, "--weaken", *extra, src_o, dst_o])
+extra = [x for _, sym in syms for x in ("-N", sym)]
+subprocess.check_call([objcopy, "--weaken", *extra, src, dst])
 ]=])
 execute_process(COMMAND python3 "${GEN_LD_PY}" "${CMAKE_NM}" "${CMAKE_OBJCOPY}" "${NATIVE_OUT}/sa1_game.o" "${WEAK_OBJ}" "${ABS_LD}" COMMAND_ERROR_IS_FATAL ANY)
 
