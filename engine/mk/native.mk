@@ -53,6 +53,10 @@ ifneq ($(NATIVE_ANDROID),)
 NATIVE_CC := $(ANDROID_NDK_BIN)/aarch64-linux-android24-clang
 NATIVE_OBJCOPY := $(ANDROID_NDK_BIN)/llvm-objcopy
 NATIVE_DOMAIN := 0x1000000000
+NATIVE_CFLAGS += -fPIC
+NATIVE_HOST_CFLAGS += -fPIC
+NATIVE_SA1_CFLAGS += -fPIC
+NATIVE_PLAY_CFLAGS += -fPIC
 endif
 
 # What gives the slice's commands their words, beside the files each reads:
@@ -489,7 +493,7 @@ NATIVE_LIBRARIES = $(addprefix $(LLVM_MINGW)/x86_64-w64-mingw32/lib/,libucrt.a l
 # The calls the pads and the adapter hang on
 NATIVE_WRAPS := pad_scan frame_wait njDrawTriangle3D njDrawPolygon2D njDrawLine3D njDrawTexture njDrawPolygon kmRender
 $(NATIVE)/stubs.o: $(NATIVE)/stubs.c $(NATIVE_NEEDS)
-	$(Q)$(NATIVE_CC) $(NATIVE_ARCH) -std=gnu17 -O1 -w -c -o $@ $<
+	$(Q)$(NATIVE_CC) $(NATIVE_ARCH) $(if $(NATIVE_ANDROID),-fPIC) -std=gnu17 -O1 -w -c -o $@ $<
 # Past 0, the image lies in the domain too, and syCacheICI's P2 call with it.
 # An image above 2 GB starts from crt files that address it relatively, as a
 # PIE's do. Scrt1.o loads main's address from the GOT, and the linker would
