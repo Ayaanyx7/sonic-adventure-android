@@ -64,6 +64,7 @@ if(EXISTS "${NATIVE_OUT}/aliases.txt")
 endif()
 
 target_link_options(main PRIVATE
+    -Wl,-Bsymbolic
     -Wl,-z,notext
     -Wl,--no-relax
     -Wl,--export-dynamic
