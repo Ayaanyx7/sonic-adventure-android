@@ -1,11 +1,14 @@
 name: Build Android APK
 
 on:
-  push:
-    branches: [ main ]
   pull_request:
     branches: [ main ]
   workflow_dispatch:
+    inputs:
+      skip_cache:
+        description: 'Force clean rebuild (ignore cache)'
+        type: boolean
+        default: false
 
 jobs:
   build-apk:
@@ -73,6 +76,7 @@ jobs:
 
       - name: Restore sa1_game.o cache
         id: sa1-cache
+        if: github.event_name != 'workflow_dispatch' || !inputs.skip_cache
         uses: actions/cache/restore@v4
         with:
           path: |
