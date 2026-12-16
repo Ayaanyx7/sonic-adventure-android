@@ -30,7 +30,8 @@ set(ENGINE_CPP_FILES
 
 set(WEAK_OBJ "${CMAKE_CURRENT_BINARY_DIR}/sa1_game_weak.o")
 set(ABS_LD "${CMAKE_CURRENT_BINARY_DIR}/dc_abs.ld")
-execute_process(COMMAND python3 -c "
+set(GEN_LD_PY "${CMAKE_CURRENT_BINARY_DIR}/gen_dc_abs.py")
+file(WRITE "${GEN_LD_PY}" [=[
 import subprocess, sys
 nm, objcopy, src, dst, ld = sys.argv[1:6]
 out = subprocess.check_output([nm, '-g', src], text=True)
@@ -41,7 +42,8 @@ with open(ld, 'w') as f:
         f.write(f'    {name} = . + {hex(addr - 0x8c000000)};\n')
     f.write('  }\n}\n')
 subprocess.check_call([objcopy, '--weaken', src, dst])
-" "${CMAKE_NM}" "${CMAKE_OBJCOPY}" "${NATIVE_OUT}/sa1_game.o" "${WEAK_OBJ}" "${ABS_LD}" COMMAND_ERROR_IS_FATAL ANY)
+]=])
+execute_process(COMMAND python3 "${GEN_LD_PY}" "${CMAKE_NM}" "${CMAKE_OBJCOPY}" "${NATIVE_OUT}/sa1_game.o" "${WEAK_OBJ}" "${ABS_LD}" COMMAND_ERROR_IS_FATAL ANY)
 
 add_library(main SHARED
     ${ENGINE_CPP_FILES}
