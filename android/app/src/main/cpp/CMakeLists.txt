@@ -110,6 +110,8 @@ endif()
 
 target_link_options(main PRIVATE
     -Wl,-T,${ABS_LD}
+    -Wl,-Bsymbolic
+    -Wl,-z,notext
     -Wl,-u,eggmanrobo_land
     -Wl,--no-relax
     -Wl,--export-dynamic
