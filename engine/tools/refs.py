@@ -151,6 +151,12 @@ class Pass:
         self.host = host
         self.serial = 0
         self.blocks = set()
+        self.anchors = set()
+        if self.base and not self.host:
+            sys.path[:0] = ['tools']
+            import images, memory
+            for names in memory.contract(images.images()).anchored.values():
+                self.anchors.update(names.keys())
 
     def name(self):
         self.serial += 1
@@ -270,7 +276,11 @@ class Pass:
             line = self.constant_refs(line)
         if self.base and not self.host and CONSTANT_ADDRESS in line:
             line = self.constant_addresses(line)
-        if not line.startswith('  '):
+        if not line.startswith(' '):
+            if self.anchors and line.startswith('@'):
+                m = re.match(r'^@([\w.$]+)\s*=\s*(?:external\s+)?dso_local\b', line)
+                if m and m.group(1) in self.anchors:
+                    line = line.replace('dso_local ', '', 1)
             return line
         if ' call ' in f' {line}':
             if BLOCK.search(line):
