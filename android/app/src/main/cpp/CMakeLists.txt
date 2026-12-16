@@ -28,9 +28,24 @@ set(ENGINE_CPP_FILES
     "${REPO_ROOT}/engine/pc/input.cpp"
 )
 
+set(WEAK_OBJ "${CMAKE_CURRENT_BINARY_DIR}/sa1_game_weak.o")
+set(ABS_LD "${CMAKE_CURRENT_BINARY_DIR}/dc_abs.ld")
+execute_process(COMMAND python3 -c "
+import subprocess, sys
+nm, objcopy, src, dst, ld = sys.argv[1:6]
+out = subprocess.check_output([nm, '-g', src], text=True)
+syms = [(int(p[0], 16), p[2]) for line in out.splitlines() if len(p := line.split()) == 3 and p[1] == 'A']
+with open(ld, 'w') as f:
+    f.write('SECTIONS {\n  .dc_abs 0x8c000000 (NOLOAD) : {\n    syCacheICI_P2_ = . + 0x1024000000;\n')
+    for addr, name in syms:
+        f.write(f'    {name} = . + {hex(addr - 0x8c000000)};\n')
+    f.write('  }\n}\n')
+subprocess.check_call([objcopy, '--weaken', src, dst])
+" "${CMAKE_NM}" "${CMAKE_OBJCOPY}" "${NATIVE_OUT}/sa1_game.o" "${WEAK_OBJ}" "${ABS_LD}" COMMAND_ERROR_IS_FATAL ANY)
+
 add_library(main SHARED
     ${ENGINE_CPP_FILES}
-    "${NATIVE_OUT}/sa1_game.o"
+    "${WEAK_OBJ}"
 )
 
 target_compile_options(main PRIVATE
@@ -65,10 +80,10 @@ endif()
 
 target_link_options(main PRIVATE
     -Wl,-Bsymbolic
+    -Wl,-T,${ABS_LD}
     -Wl,-z,notext
     -Wl,--no-relax
     -Wl,--export-dynamic
-    -Wl,--defsym,syCacheICI_P2_=0x10b0000000
     -Wl,--wrap=pad_scan
     -Wl,--wrap=frame_wait
     -Wl,--wrap=njDrawTriangle3D
