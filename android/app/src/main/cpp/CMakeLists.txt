@@ -110,6 +110,7 @@ endif()
 
 target_link_options(main PRIVATE
     -Wl,-T,${ABS_LD}
+    -Wl,-u,eggmanrobo_land
     -Wl,--no-relax
     -Wl,--export-dynamic
     -Wl,--wrap=pad_scan
