@@ -94,7 +94,7 @@ public class MainActivity extends SDLActivity {
     }
 
     private void launchFolderPicker() {
-        Toast.makeText(this, "Select the folder containing 1ST_READ.BIN", Toast.LENGTH_LONG).show();
+        Toast.makeText(this, "Select the folder containing your extracted Sonic Adventure 1 files", Toast.LENGTH_LONG).show();
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
         startActivityForResult(intent, REQ_PICK_FOLDER);
     }
@@ -120,11 +120,11 @@ public class MainActivity extends SDLActivity {
 
     private String resolveTreeUriToPath(Uri treeUri) {
         if (treeUri == null) return null;
-        String docId = DocumentsContract.getTreeDocumentId(treeUri);
-        String[] parts = docId.split(":", 2);
-        if (parts.length == 2 && "primary".equalsIgnoreCase(parts[0])) {
-            return Environment.getExternalStorageDirectory().getAbsolutePath() + "/" + parts[1];
-        }
-        return null;
+        String[] parts = DocumentsContract.getTreeDocumentId(treeUri).split(":", 2);
+        if (parts.length < 2) return null;
+        String root = "primary".equalsIgnoreCase(parts[0])
+                ? Environment.getExternalStorageDirectory().getAbsolutePath()
+                : "/storage/" + parts[0];
+        return root + "/" + parts[1];
     }
 }
