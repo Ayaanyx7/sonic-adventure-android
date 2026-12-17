@@ -74,10 +74,10 @@ jobs:
           EOF
           fi
 
-      - name: Restore sa1_game.o cache
+      - name: sa1_game.o cache
         id: sa1-cache
         if: github.event_name != 'workflow_dispatch' || !inputs.skip_cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache@v4
         with:
           path: |
             build/engine/native-android/sa1_game.o
@@ -93,17 +93,6 @@ jobs:
         run: |
           make -j$(nproc) orig/1ST_READ.BIN
           make -j$(nproc) NATIVE_HOST=android ANDROID_NDK_BIN="$ANDROID_NDK_BIN" android-objs
-
-      - name: Save sa1_game.o cache
-        if: always() && steps.sa1-cache.outputs.cache-hit != 'true' && hashFiles('build/engine/native-android/sa1_game.o') != ''
-        uses: actions/cache/save@v4
-        with:
-          path: |
-            build/engine/native-android/sa1_game.o
-            build/engine/native-android/aliases.txt
-            build/engine/replay
-            tools/vulkan
-          key: ${{ steps.sa1-cache.outputs.cache-primary-key }}
 
 
       - name: Build Debug APK with Gradle
