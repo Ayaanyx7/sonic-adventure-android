@@ -13,6 +13,7 @@
 #define NATIVE_DOMAIN 0ULL
 #endif
 #ifdef __ANDROID__
+#undef NATIVE_DOMAIN
 extern const char *native_disc;
 static inline uintptr_t native_domain_base(void)
 {
