@@ -23,6 +23,7 @@ public class MainActivity extends SDLActivity {
     private static final String KEY_DISC_DIR = "disc_dir";
 
     private boolean waitingForSetup = false;
+    private boolean pickerLaunched = false;
 
     @Override
     protected String[] getLibraries() {
@@ -60,7 +61,7 @@ public class MainActivity extends SDLActivity {
     @Override
     protected void onResume() {
         super.onResume();
-        if (waitingForSetup && hasStoragePermission() && getSavedDiscDir() == null) {
+        if (waitingForSetup && hasStoragePermission() && getSavedDiscDir() == null && !pickerLaunched) {
             launchFolderPicker();
         }
     }
@@ -94,6 +95,7 @@ public class MainActivity extends SDLActivity {
     }
 
     private void launchFolderPicker() {
+        pickerLaunched = true;
         Toast.makeText(this, "Select the folder containing your extracted Sonic Adventure 1 files", Toast.LENGTH_LONG).show();
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
         startActivityForResult(intent, REQ_PICK_FOLDER);
@@ -102,18 +104,27 @@ public class MainActivity extends SDLActivity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode == REQ_PICK_FOLDER && resultCode == RESULT_OK && data != null) {
-            Uri treeUri = data.getData();
-            String path = resolveTreeUriToPath(treeUri);
-            if (path != null && new File(path, "1ST_READ.BIN").exists()) {
-                getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
-                        .edit()
-                        .putString(KEY_DISC_DIR, path)
-                        .apply();
-                recreate();
-            } else {
-                Toast.makeText(this, "1ST_READ.BIN not found in that folder. Try again.", Toast.LENGTH_LONG).show();
-                launchFolderPicker();
+        if (requestCode == REQ_PICK_FOLDER) {
+            pickerLaunched = false;
+            if (resultCode == RESULT_OK && data != null) {
+                Uri treeUri = data.getData();
+                String path = resolveTreeUriToPath(treeUri);
+                if (path != null && new File(path, "1ST_READ.BIN").exists()) {
+                    getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+                            .edit()
+                            .putString(KEY_DISC_DIR, path)
+                            .commit();
+
+                    Intent restart = getPackageManager().getLaunchIntentForPackage(getPackageName());
+                    if (restart != null) {
+                        restart.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+                        startActivity(restart);
+                    }
+                    Runtime.getRuntime().exit(0);
+                } else {
+                    Toast.makeText(this, "1ST_READ.BIN not found in that folder. Try again.", Toast.LENGTH_LONG).show();
+                    launchFolderPicker();
+                }
             }
         }
     }
@@ -125,6 +136,6 @@ public class MainActivity extends SDLActivity {
         String root = "primary".equalsIgnoreCase(parts[0])
                 ? Environment.getExternalStorageDirectory().getAbsolutePath()
                 : "/storage/" + parts[0];
-        return root + "/" + parts[1];
+        return parts[1].isEmpty() ? root : root + "/" + parts[1];
     }
 }
