@@ -44,8 +44,7 @@ jobs:
         run: |
           if [ ! -f android/app/libs/SDL3-3.4.22.aar ]; then
             mkdir -p android/app/libs
-            curl -L https://github.com -o /tmp/sdl3-aar.zip
-            unzip -j /tmp/sdl3-aar.zip "SDL3-3.4.22.aar" -d android/app/libs/
+            curl -L https://github.com -o android/app/libs/SDL3-3.4.22.aar
           fi
 
       - name: Unpack SDL3 AAR headers for native build
@@ -74,26 +73,57 @@ jobs:
           EOF
           fi
 
-      - name: sa1_game.o cache
-        id: sa1-cache
-        if: github.event_name != 'workflow_dispatch' || !inputs.skip_cache
-        uses: actions/cache@v4
+      - name: Set up SSH for Egg cache repo
+        uses: webfactory/ssh-agent@v0.9.0
         with:
-          path: |
-            build/engine/native-android/sa1_game.o
-            build/engine/native-android/aliases.txt
-            build/engine/replay
-            tools/vulkan
-          key: sa1-obj-${{ hashFiles('src/**', 'sdk/**', 'modules/**', 'events/**', 'loader/**', 'config/**', 'offsets/**', 'engine/native/stubs.txt') }}
+          ssh-private-key: ${{ secrets.EGG_SSH_KEY }}
+
+      - name: Restore sa1_game.o from Egg/sa1
+        id: egg-cache
+        run: |
+          git clone --depth 1 git@github.com:Ayaanyx7/Egg.git /tmp/egg
+          OBJ_HASH="${{ hashFiles('src/**', 'sdk/**', 'modules/**', 'events/**', 'loader/**', 'config/**', 'offsets/**', 'engine/native/stubs.txt') }}"
+          echo "hash=$OBJ_HASH" >> "$GITHUB_OUTPUT"
+          if [ "${{ inputs.skip_cache }}" != "true" ] && [ -f /tmp/egg/sa1/hash.txt ] && [ "$(cat /tmp/egg/sa1/hash.txt)" = "$OBJ_HASH" ] && [ -f /tmp/egg/sa1/sa1_game.o ]; then
+            mkdir -p build/engine/native-android tools
+            cp /tmp/egg/sa1/sa1_game.o build/engine/native-android/
+            cp /tmp/egg/sa1/aliases.txt build/engine/native-android/
+            cp -r /tmp/egg/sa1/replay build/engine/
+            cp -r /tmp/egg/sa1/vulkan tools/
+            echo "hit=true" >> "$GITHUB_OUTPUT"
+            echo "Restored cached sa1_game.o from Egg/sa1!"
+          else
+            echo "hit=false" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Build and link sa1_game.o
-        if: steps.sa1-cache.outputs.cache-hit != 'true'
+        if: steps.egg-cache.outputs.hit != 'true'
         env:
           ANDROID_NDK_BIN: ${{ env.ANDROID_HOME }}/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin
         run: |
           make -j$(nproc) orig/1ST_READ.BIN
           make -j$(nproc) NATIVE_HOST=android ANDROID_NDK_BIN="$ANDROID_NDK_BIN" android-objs
 
+      - name: Save sa1_game.o to Egg/sa1
+        if: steps.egg-cache.outputs.hit != 'true' && hashFiles('build/engine/native-android/sa1_game.o') != ''
+        run: |
+          cd /tmp/egg
+          rm -rf sa1
+          mkdir -p sa1
+          cp "$GITHUB_WORKSPACE/build/engine/native-android/sa1_game.o" sa1/
+          cp "$GITHUB_WORKSPACE/build/engine/native-android/aliases.txt" sa1/
+          cp -r "$GITHUB_WORKSPACE/build/engine/replay" sa1/
+          cp -r "$GITHUB_WORKSPACE/tools/vulkan" sa1/
+          echo "${{ steps.egg-cache.outputs.hash }}" > sa1/hash.txt
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@https://github.com"
+          git add sa1
+          if git log -1 --pretty=%s 2>/dev/null | grep -q "Update sa1 cache"; then
+            git commit --amend -m "Update sa1 cache"
+          else
+            git commit -m "Update sa1 cache"
+          fi
+          git push --force origin HEAD
 
       - name: Build Debug APK with Gradle
         working-directory: android
