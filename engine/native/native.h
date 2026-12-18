@@ -12,6 +12,18 @@
 #ifndef NATIVE_DOMAIN
 #define NATIVE_DOMAIN 0ULL
 #endif
+#ifdef __ANDROID__
+extern const char *native_disc;
+static inline uintptr_t native_domain_base(void)
+{
+    return (uintptr_t)&native_disc & ~0xFFFFFFFFULL;
+}
+#define NATIVE_DOMAIN native_domain_base()
+#else
+#ifndef NATIVE_DOMAIN
+#define NATIVE_DOMAIN 0ULL
+#endif
+#endif
 
 /* a reference as the host's pointer, null staying null */
 static inline void *native_widen(uint32_t reference)
