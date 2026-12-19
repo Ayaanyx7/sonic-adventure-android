@@ -44,11 +44,34 @@
 #endif
 
 #include "native.h"
+
 #ifdef __ANDROID__
+#include <android/log.h>
+#include <pthread.h>
 #include <sys/syscall.h>
-extern const char *SDL_GetAndroidExternalStoragePath(void);
-static inline int memfd_create(const char *name, unsigned int flags) {
-    return (int)syscall(__NR_memfd_create, name, flags);
+extern const char * SDL_GetAndroidExternalStoragePath( void);
+static inline int memfd_create( const char * name, unsigned int flags) {
+    return ( int) syscall( __NR_memfd_create, name, flags);
+}
+static void * logcat_stderr_thread( void * arg) {
+    int fd = *(int *) arg;
+    char buf[ 1024];
+    ssize_t n;
+    while (( n = read( fd, buf, sizeof( buf) - 1)) > 0) {
+        buf[ n] = '\0';
+        __android_log_print( ANDROID_LOG_ERROR, "SA1_STDERR", "%s", buf);
+    }
+    return NULL;
+}
+static void start_logcat_stderr( void) {
+    static int pfd[ 2];
+    if ( pipe( pfd) == 0) {
+        dup2( pfd[ 1], STDERR_FILENO);
+        setvbuf( stderr, NULL, _IONBF, 0);
+        pthread_t tid;
+        pthread_create( & tid, NULL, logcat_stderr_thread, & pfd[ 0]);
+        pthread_detach( tid);
+    }
 }
 #endif
 
