@@ -42,6 +42,7 @@ void thread_exit(void);
 /* the run's end, where a thread can't have its context or its stack */
 static void stop(const char *what)
 {
+    __android_log_print(ANDROID_LOG_ERROR, "SA1_ERR", "sa1: can't %s", what);
     fprintf(stderr, "sa1: can't %s\n", what);
     exit(2);
 }
