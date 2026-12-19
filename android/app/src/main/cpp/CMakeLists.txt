@@ -121,6 +121,7 @@ target_link_options(main PRIVATE
     -Wl,-T,${ABS_LD}
     -Wl,--no-relax
     -Wl,--export-dynamic
+    -Wl,-u,SDL_main
     -Wl,--wrap=pad_scan
     -Wl,--wrap=frame_wait
     -Wl,--wrap=njDrawTriangle3D
