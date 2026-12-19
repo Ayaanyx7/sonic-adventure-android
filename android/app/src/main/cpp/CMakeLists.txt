@@ -76,6 +76,23 @@ open(dst, "wb").write(data)
 
 execute_process(COMMAND python3 "${GEN_LD_PY}" "${CMAKE_NM}" "${CMAKE_OBJCOPY}" "${NATIVE_OUT}/sa1_game.o" "${WEAK_OBJ}" "${ABS_LD}" COMMAND_ERROR_IS_FATAL ANY)
 
+file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/preload.c" [=[
+#include <stdint.h>
+#include <sys/mman.h>
+__attribute__((constructor)) static void reserve_4gb_domain(void) {
+    size_t len = 0x200000000ULL; // 8 GB
+    void *p = mmap(NULL, len, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    if (p != MAP_FAILED) {
+        uintptr_t base = (uintptr_t)p;
+        uintptr_t aligned = (base + 0xFFFFFFFFULL) & ~0xFFFFFFFFULL;
+        if (aligned > base) munmap((void *)base, aligned - base);
+        // Leave the aligned 4GB hole unmapped so libmain.so lands in it, and keep the rest guarded!
+        munmap((void *)aligned, 0x100000000ULL);
+    }
+}
+]=])
+add_library(preload SHARED "${CMAKE_CURRENT_BINARY_DIR}/preload.c")
+
 add_library(main SHARED
     ${ENGINE_CPP_FILES}
     "${REPO_ROOT}/engine/native/runner.c"
