@@ -50,6 +50,7 @@
 #include <pthread.h>
 #include <sys/syscall.h>
 extern const char * SDL_GetAndroidExternalStoragePath( void);
+extern void release_reserved_domain(uintptr_t base);
 static inline int memfd_create( const char * name, unsigned int flags) {
     return ( int) syscall( __NR_memfd_create, name, flags);
 }
@@ -175,6 +176,7 @@ void native_map(void *at, size_t size, const char *what)
 
 static void map_domain(void)
 {
+    release_reserved_domain(NATIVE_DOMAIN);
     void *ret = (void *)(NATIVE_DOMAIN + P2_CALL);
 
     for (size_t i = 0; i < sizeof ram_mirrors / sizeof ram_mirrors[0]; i++) {
