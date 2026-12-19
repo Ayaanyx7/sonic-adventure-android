@@ -85,8 +85,9 @@ __attribute__((constructor)) static void reserve_4gb_domain(void) {
          MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0);
 }
 
-__attribute__((visibility("default"))) void release_reserved_domain(uintptr_t base) {
-    munmap((void *)base, 0x100000000ULL);
+__attribute__((visibility("default"))) void release_reserved_domain(uintptr_t addr) {
+    munmap((void *)addr, 0x18000000ULL);
+    munmap((void *)(addr + 0x28000000ULL), 0xD8000000ULL);
 }
 ]=])
 add_library(preload SHARED "${CMAKE_CURRENT_BINARY_DIR}/preload.c")
