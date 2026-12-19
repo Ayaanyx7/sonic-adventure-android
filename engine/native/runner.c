@@ -392,7 +392,6 @@ static void fault(int signal, siginfo_t *info, void *context)
  * leaves no room there for the handler's frame */
 static void catch_faults(void)
 {
-    sigaction(SIGABRT, &action, NULL);
     static char own[0x10000];
     stack_t stack = {.ss_sp = own, .ss_size = sizeof own};
     struct sigaction action = {.sa_sigaction = fault,
@@ -404,6 +403,7 @@ static void catch_faults(void)
     sigaction(SIGBUS, &action, NULL);
     sigaction(SIGILL, &action, NULL);
     sigaction(SIGFPE, &action, NULL);
+    sigaction(SIGABRT, &action, NULL);
 }
 
 /* the kernel can place a library on the domain's fixed addresses. so the
