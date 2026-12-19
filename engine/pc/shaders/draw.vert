@@ -23,10 +23,7 @@ layout(location = 1) out vec4 out_base;
 layout(location = 2) out vec4 out_offset;
 // the triangle's place in the picture, which settles a tie in the blend list
 layout(location = 3) flat out uint out_triangle;
-out gl_PerVertex {
-    vec4 gl_Position;
-    float gl_ClipDistance[1];
-};
+layout(location = 4) out float clip_dist;
 
 const uint BATCH_SCREEN = 16u;
 const uint BATCH_NEAR = 256u; // clip at the near clip, not at z = 1
@@ -44,7 +41,7 @@ void main()
         screen = at.xy * view.z;
     }
     gl_Position = vec4(screen.x / 320.0 - view.z, screen.y / 240.0 - view.z, 1.0, view.z);
-    gl_ClipDistance[0] = (batch.flags & BATCH_NEAR) != 0u ? view.z - picture.fog.y : 1.0;
+    clip_dist = (batch.flags & BATCH_NEAR) != 0u ? view.z - picture.fog.y : 1.0;
     out_uv = uv;
     out_base = base;
     out_offset = offset;
