@@ -392,6 +392,7 @@ static void fault(int signal, siginfo_t *info, void *context)
  * leaves no room there for the handler's frame */
 static void catch_faults(void)
 {
+    sigaction(SIGABRT, &action, NULL);
     static char own[0x10000];
     stack_t stack = {.ss_sp = own, .ss_size = sizeof own};
     struct sigaction action = {.sa_sigaction = fault,
@@ -503,6 +504,7 @@ int main(int argc, char **argv)
     __android_log_print(ANDROID_LOG_ERROR, "SA1_ERR", "SDL_main entered argc=%d", argc);
     start_logcat_stderr();
 #endif
+    catch_faults();
     const char *capture = NULL;
     const char *card = NULL;
     const char *settings_path = NULL;
@@ -643,7 +645,6 @@ int main(int argc, char **argv)
         native_target_stage = atoi(argv[3]);
         native_target_act = atoi(argv[4]);
     }
-    catch_faults();
     map_domain();
     /* after map_domain, so the read's map of the program's whole file lies
      * clear of the domain */
