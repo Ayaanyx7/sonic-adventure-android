@@ -1852,12 +1852,7 @@ bool Raster::open(const RasterOptions &options, std::string &why)
         why = "the device can't store from a fragment shader";
         return false;
     }
-    if (!has.shaderClipDistance) {
-        why = "the device can't clip by a distance";
-        return false;
-    }
     features.fragmentStoresAndAtomics = VK_TRUE;
-    features.shaderClipDistance = VK_TRUE;
     VkDeviceCreateInfo device_info{VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO};
     device_info.queueCreateInfoCount = 1;
     device_info.pQueueCreateInfos = &queue_info;
