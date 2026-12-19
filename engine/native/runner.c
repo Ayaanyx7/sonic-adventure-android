@@ -501,7 +501,8 @@ int main(int argc, char **argv)
 #endif
 {
 #ifdef __ANDROID__
-    __android_log_print(ANDROID_LOG_ERROR, "SA1_ERR", "SDL_main entered argc=%d", argc);
+    __android_log_print(ANDROID_LOG_ERROR, "SA1_ERR", "SDL_main entered argc=%d argv[1]=%s argv[2]=%s",
+    argc, argc > 1 ? argv[1] : "null", argc > 2 ? argv[2] : "null");
     start_logcat_stderr();
 #endif
     catch_faults();
