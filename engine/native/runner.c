@@ -620,6 +620,14 @@ int main(int argc, char **argv)
         refuse(words);
     }
     fclose(first);
+    __android_log_print(ANDROID_LOG_ERROR, "SA1_ERR", "step 1: 1ST_READ.BIN opened");
+    if (native_disc_differs(words, sizeof words)) {
+        refuse(words);
+    }
+    __android_log_print(ANDROID_LOG_ERROR, "SA1_ERR", "step 2: card=%s", card ? card : "null");
+    if (card) {
+        native_card_open(card);
+    }
     if (native_disc_differs(words, sizeof words)) {
         refuse(words);
     }
@@ -646,9 +654,9 @@ int main(int argc, char **argv)
         native_target_stage = atoi(argv[3]);
         native_target_act = atoi(argv[4]);
     }
+    __android_log_print(ANDROID_LOG_ERROR, "SA1_ERR", "step 3: map_domain");
     map_domain();
-    /* after map_domain, so the read's map of the program's whole file lies
-     * clear of the domain */
+    __android_log_print(ANDROID_LOG_ERROR, "SA1_ERR", "step 4: find_statics");
     find_statics();
 #ifdef __ANDROID__
     __android_log_print(ANDROID_LOG_INFO, "SA1_ERR", "sa1: starting play_open and game main!");
