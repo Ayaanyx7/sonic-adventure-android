@@ -27,7 +27,7 @@ public class MainActivity extends SDLActivity {
 
     @Override
     protected String[] getLibraries() {
-        return new String[] { "SDL3", "main" };
+        return new String[] { "preload", "SDL3", "main" };
     }
 
     @Override
