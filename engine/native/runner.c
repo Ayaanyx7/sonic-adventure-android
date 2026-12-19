@@ -49,6 +49,7 @@
 #include <android/log.h>
 #include <pthread.h>
 #include <sys/syscall.h>
+#include <ucontext.h>
 extern const char * SDL_GetAndroidExternalStoragePath( void);
 extern void release_reserved_domain(uintptr_t base);
 static inline int memfd_create( const char * name, unsigned int flags) {
@@ -368,8 +369,21 @@ static void fix_addresses(char **argv)
 #else
 static void fault(int signal, siginfo_t *info, void *context)
 {
-    (void)context;
-    fprintf(stderr, "sa1: signal %d at %p\n", signal, info->si_addr);
+    ucontext_t *uc = (ucontext_t *)context;
+    void *pc = (void *)uc->uc_mcontext.pc;
+    __android_log_print(ANDROID_LOG_ERROR, "SA1_ERR",
+        "sa1: signal %d (code %d) at %p, pc=%p",
+        signal, info->si_code, info->si_addr, pc);
+    FILE *maps = fopen("/proc/self/maps", "r");
+    if (maps) {
+        char line[256];
+        while (fgets(line, sizeof(line), maps)) {
+            if (strncmp(line, "100", 3) == 0 || strncmp(line, "108", 3) == 0) {
+                __android_log_print(ANDROID_LOG_ERROR, "SA1_ERR", "map: %s", line);
+            }
+        }
+        fclose(maps);
+    }
     native_report("stopped");
     _exit(3);
 }
