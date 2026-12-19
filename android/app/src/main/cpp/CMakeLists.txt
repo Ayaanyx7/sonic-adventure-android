@@ -79,6 +79,7 @@ execute_process(COMMAND python3 "${GEN_LD_PY}" "${CMAKE_NM}" "${CMAKE_OBJCOPY}" 
 file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/preload.c" [=[
 #include <stdint.h>
 #include <sys/mman.h>
+
 __attribute__((constructor)) static void reserve_4gb_domain(void) {
     size_t len = 0x200000000ULL; // 8 GB
     void *p = mmap(NULL, len, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
@@ -86,9 +87,15 @@ __attribute__((constructor)) static void reserve_4gb_domain(void) {
         uintptr_t base = (uintptr_t)p;
         uintptr_t aligned = (base + 0xFFFFFFFFULL) & ~0xFFFFFFFFULL;
         if (aligned > base) munmap((void *)base, aligned - base);
-        // Leave the aligned 4GB hole unmapped so libmain.so lands in it, and keep the rest guarded!
-        munmap((void *)aligned, 0x100000000ULL);
+        // Open ONLY a 256 MB slot (0x18000000..0x28000000) for libSDL3.so + libmain.so;
+        // keep all Dreamcast RAM/register/stack regions (including 0xff000000) locked!
+        munmap((void *)(aligned + 0x18000000ULL), 0x10000000ULL);
     }
+}
+
+__attribute__((visibility("default"))) void release_reserved_domain(uintptr_t base) {
+    munmap((void *)base, 0x18000000ULL);
+    munmap((void *)(base + 0x28000000ULL), 0xD8000000ULL);
 }
 ]=])
 add_library(preload SHARED "${CMAKE_CURRENT_BINARY_DIR}/preload.c")
@@ -154,6 +161,7 @@ target_link_options(main PRIVATE
 )
 
 target_link_libraries(main PRIVATE
+    preload
     SDL3::SDL3
     vulkan
     android
