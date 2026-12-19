@@ -82,7 +82,7 @@ file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/preload.c" [=[
 
 __attribute__((constructor)) static void reserve_4gb_domain(void) {
     size_t len = 0x200000000ULL; // 8 GB
-    void *p = mmap(NULL, len, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    void *p = mmap((void *)0x1000000000ULL, 0x100000000ULL, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0);
     if (p != MAP_FAILED) {
         uintptr_t base = (uintptr_t)p;
         uintptr_t aligned = (base + 0xFFFFFFFFULL) & ~0xFFFFFFFFULL;
