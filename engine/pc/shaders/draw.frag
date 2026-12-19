@@ -1,6 +1,5 @@
 #version 450
 // a fragment the blend list keeps leaves it only once the depth test passes
-layout(early_fragment_tests) in;
 // a pixel as the PowerVR shades it: the texel and the corner's colors by the
 // batch's shading, then the fog the batch's mode asks for
 layout(set = 0, binding = 0) uniform Picture {
@@ -36,6 +35,7 @@ layout(location = 1) in vec4 base;
 layout(location = 2) in vec4 offset;
 layout(location = 3) flat in uint triangle;
 layout(location = 0) out vec4 color;
+layout(location = 4) in float clip_dist;
 
 const uint BATCH_TEXTURE = 1u;
 const uint BATCH_DECAL = 2u;
@@ -60,6 +60,9 @@ float fog_alpha()
 
 void main()
 {
+    if (clip_dist < 0.0) {
+        discard;
+    }
     vec4 c = base;
 
     if ((batch.flags & BATCH_TEXTURE) != 0u) {
