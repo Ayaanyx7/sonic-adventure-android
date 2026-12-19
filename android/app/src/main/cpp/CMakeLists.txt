@@ -81,21 +81,12 @@ file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/preload.c" [=[
 #include <sys/mman.h>
 
 __attribute__((constructor)) static void reserve_4gb_domain(void) {
-    size_t len = 0x200000000ULL; // 8 GB
-    void *p = mmap((void *)0x1000000000ULL, 0x100000000ULL, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0);
-    if (p != MAP_FAILED) {
-        uintptr_t base = (uintptr_t)p;
-        uintptr_t aligned = (base + 0xFFFFFFFFULL) & ~0xFFFFFFFFULL;
-        if (aligned > base) munmap((void *)base, aligned - base);
-        // Open ONLY a 256 MB slot (0x18000000..0x28000000) for libSDL3.so + libmain.so;
-        // keep all Dreamcast RAM/register/stack regions (including 0xff000000) locked!
-        munmap((void *)(aligned + 0x18000000ULL), 0x10000000ULL);
-    }
+    mmap((void *)0x1000000000ULL, 0x100000000ULL, PROT_NONE,
+         MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0);
 }
 
 __attribute__((visibility("default"))) void release_reserved_domain(uintptr_t base) {
-    munmap((void *)base, 0x18000000ULL);
-    munmap((void *)(base + 0x28000000ULL), 0xD8000000ULL);
+    munmap((void *)base, 0x100000000ULL);
 }
 ]=])
 add_library(preload SHARED "${CMAKE_CURRENT_BINARY_DIR}/preload.c")
