@@ -68,7 +68,7 @@ for i in range(e_shnum):
                 if name in abs_names:
                     # Set st_shndx = 0 (SHN_UNDEF), st_value = 0
                     struct.pack_into("<HQ", data, off + 6, 0, 0)
-            elif st_shndx != 0 and (st_info & 0xF) != 3:  # Defined non-SECTION symbols -> STV_HIDDEN
+            elif st_shndx != 0 and (st_info & 0xF) != 3 and name != "SDL_main":  # Defined non-SECTION symbols -> STV_HIDDEN
                 data[off + 5] = (st_other & ~0x3) | 2
 
 open(dst, "wb").write(data)
@@ -78,6 +78,7 @@ execute_process(COMMAND python3 "${GEN_LD_PY}" "${CMAKE_NM}" "${CMAKE_OBJCOPY}" 
 
 add_library(main SHARED
     ${ENGINE_CPP_FILES}
+    "${REPO_ROOT}/engine/native/runner.c"
     "${WEAK_OBJ}"
 )
 
@@ -88,6 +89,7 @@ target_compile_options(main PRIVATE
 )
 
 target_include_directories(main PRIVATE
+    "${REPO_ROOT}/engine/native"
     "${REPO_ROOT}/engine/include"
     "${REPO_ROOT}/engine/runtime"
     "${REPO_ROOT}/engine/sa1"
