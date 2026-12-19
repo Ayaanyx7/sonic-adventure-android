@@ -31,7 +31,7 @@ set(ENGINE_CPP_FILES
 set(WEAK_OBJ "${CMAKE_CURRENT_BINARY_DIR}/sa1_game_weak.o")
 set(ABS_LD "${CMAKE_CURRENT_BINARY_DIR}/dc_abs.ld")
 set(GEN_LD_PY "${CMAKE_CURRENT_BINARY_DIR}/gen_dc_abs.py")
-file( WRITE "${GEN_LD_PY}" [=[
+file(WRITE "${GEN_LD_PY}" [=[
 import shutil, struct, subprocess, sys
 
 nm, objcopy, src, dst, ld = sys.argv[1:6]
@@ -45,8 +45,8 @@ with open(ld, "w") as out_f:
     for addr, sym in syms:
         out_f.write(f"{sym} = {hex(addr)};\n")
 
-# First weaken globals as before
-subprocess.check_call([objcopy, "--weaken", "--globalize-symbol=eggmanrobo_land", src, dst])
+# Weaken globals and strip stale SDL_main so runner.c's SDL_main exports cleanly
+subprocess.check_call([objcopy, "--weaken", "--strip-symbol=SDL_main", "--globalize-symbol=eggmanrobo_land", src, dst])
 
 # Patch ELF64 symtab: convert SHN_ABS (0xfff1) symbols in abs_names to SHN_UNDEF (0)
 data = bytearray(open(dst, "rb").read())
@@ -62,9 +62,9 @@ for i in range(e_shnum):
         str_off, = struct.unpack_from("<Q", data, e_shoff + sh_link * e_shentsize + 0x18)
         for off in range(sh_offset, sh_offset + sh_size, sh_entsize):
             st_name, st_info, st_other, st_shndx, st_value, st_size = struct.unpack_from("<IBBHQQ", data, off)
+            end = data.find(b"\x00", str_off + st_name)
+            name = data[str_off + st_name:end].decode("utf-8", "replace")
             if st_shndx == 0xFFF1:  # SHN_ABS
-                end = data.find(b"\x00", str_off + st_name)
-                name = data[str_off + st_name:end].decode("utf-8", "replace")
                 if name in abs_names:
                     # Set st_shndx = 0 (SHN_UNDEF), st_value = 0
                     struct.pack_into("<HQ", data, off + 6, 0, 0)
@@ -79,6 +79,9 @@ execute_process(COMMAND python3 "${GEN_LD_PY}" "${CMAKE_NM}" "${CMAKE_OBJCOPY}" 
 add_library(main SHARED
     ${ENGINE_CPP_FILES}
     "${REPO_ROOT}/engine/native/runner.c"
+    "${REPO_ROOT}/engine/native/loads.c"
+    "${REPO_ROOT}/engine/native/symbols.c"
+    "${REPO_ROOT}/engine/native/threads.c"
     "${WEAK_OBJ}"
 )
 
@@ -98,7 +101,7 @@ target_include_directories(main PRIVATE
     "${REPO_ROOT}/build/engine/replay"
 )
 
-target_compile_definitions( main PRIVATE
+target_compile_definitions(main PRIVATE
     NATIVE_BUILD_DISC=""
 )
 
