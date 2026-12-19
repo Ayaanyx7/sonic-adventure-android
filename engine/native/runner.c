@@ -485,6 +485,9 @@ __attribute__((visibility("default"))) int SDL_main( int argc, char ** argv)
 int main(int argc, char **argv)
 #endif
 {
+#ifdef __ANDROID__
+    start_logcat_stderr();
+#endif
     const char *capture = NULL;
     const char *card = NULL;
     const char *settings_path = NULL;
