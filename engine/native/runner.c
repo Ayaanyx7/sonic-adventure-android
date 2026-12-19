@@ -500,6 +500,7 @@ int main(int argc, char **argv)
 #endif
 {
 #ifdef __ANDROID__
+    __android_log_print(ANDROID_LOG_ERROR, "SA1_ERR", "SDL_main entered argc=%d", argc);
     start_logcat_stderr();
 #endif
     const char *capture = NULL;
