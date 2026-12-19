@@ -84,12 +84,8 @@ jobs:
           git clone --depth 1 git@github.com:Ayaanyx7/Egg.git /tmp/egg
           OBJ_HASH="${{ hashFiles('src/**', 'sdk/**', 'modules/**', 'events/**', 'loader/**', 'config/**', 'offsets/**', 'engine/native/stubs.txt') }}"
           echo "hash=$OBJ_HASH" >> "$GITHUB_OUTPUT"
-          if [ "${{ inputs.skip_cache }}" != "true" ] && [ -f /tmp/egg/sa1/hash.txt ] && [ "$(cat /tmp/egg/sa1/hash.txt)" = "$OBJ_HASH" ] && [ -f /tmp/egg/sa1/sa1_game.o ]; then
-            mkdir -p build/engine/native-android tools
-            cp /tmp/egg/sa1/sa1_game.o build/engine/native-android/
-            cp /tmp/egg/sa1/aliases.txt build/engine/native-android/
-            cp -r /tmp/egg/sa1/replay build/engine/
-            cp -r /tmp/egg/sa1/vulkan tools/
+          if [ "${{ inputs.skip_cache }}" != "true" ] && [ -f /tmp/egg/sa1/hash.txt ] && [ "$(cat /tmp/egg/sa1/hash.txt)" = "$OBJ_HASH" ] && [ -f /tmp/egg/sa1/cache.tar.zst ]; then
+            tar --use-compress-program=unzstd -xf /tmp/egg/sa1/cache.tar.zst
             echo "hit=true" >> "$GITHUB_OUTPUT"
             echo "Restored cached sa1_game.o from Egg/sa1!"
           else
@@ -110,10 +106,11 @@ jobs:
           cd /tmp/egg
           rm -rf sa1
           mkdir -p sa1
-          cp "$GITHUB_WORKSPACE/build/engine/native-android/sa1_game.o" sa1/
-          cp "$GITHUB_WORKSPACE/build/engine/native-android/aliases.txt" sa1/
-          cp -r "$GITHUB_WORKSPACE/build/engine/replay" sa1/
-          cp -r "$GITHUB_WORKSPACE/tools/vulkan" sa1/
+          tar --use-compress-program="zstd -T0" -cf sa1/cache.tar.zst -C "$GITHUB_WORKSPACE" \
+            build/engine/native-android/sa1_game.o \
+            build/engine/native-android/aliases.txt \
+            build/engine/replay \
+            tools/vulkan
           echo "${{ steps.egg-cache.outputs.hash }}" > sa1/hash.txt
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@https://github.com"
