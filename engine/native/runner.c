@@ -159,6 +159,9 @@ static int code(void *at, size_t size)
 
 static void unmapped(const char *what, void *at)
 {
+#ifdef __ANDROID__
+    __android_log_print( ANDROID_LOG_ERROR, "SA1_ERR", "sa1: can't map %s at %p", what, at);
+#endif
     fprintf(stderr, "sa1: can't map %s at %p\n", what, at);
     exit(2);
 }
@@ -420,6 +423,9 @@ static int engine_opens;
  * so only a run that opens the engine stands one */
 static void refuse(const char *words)
 {
+#ifdef __ANDROID__
+    __android_log_print( ANDROID_LOG_ERROR, "SA1_ERR", "sa1: %s", words);
+#endif
     fprintf(stderr, "sa1: %s\n", words);
     if (engine_opens && native_play_alert) {
         native_play_alert(words);
@@ -622,6 +628,9 @@ int main(int argc, char **argv)
     /* after map_domain, so the read's map of the program's whole file lies
      * clear of the domain */
     find_statics();
+#ifdef __ANDROID__
+    __android_log_print(ANDROID_LOG_INFO, "SA1_ERR", "sa1: starting play_open and game main!");
+#endif
     if (engine_opens && (later_count || native_play_open)) {
         native_play_open(native_disc, recorded);
     }
