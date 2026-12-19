@@ -198,6 +198,7 @@ static void map_domain(void)
     native_threads_reserve();
     /* x86's RET, which the P2 calls reach */
     native_map(ret, P2_CALL_SIZE, "the P2 calls");
+    __android_log_print(ANDROID_LOG_ERROR, "SA1_ERR", "map_domain: writing ret at %p", ret);
 #if defined(__aarch64__)
     *(uint32_t *)ret = 0xd65f03c0;
     __builtin___clear_cache((char *)ret, (char *)ret + sizeof(uint32_t));
