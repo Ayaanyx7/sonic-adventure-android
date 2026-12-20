@@ -418,6 +418,7 @@ static void fault(int signal, siginfo_t *info, void *context)
     __android_log_print(ANDROID_LOG_ERROR, "SA1_ERR",
         "sa1: signal %d (code %d) at %p, pc=%p",
         signal, info->si_code, info->si_addr, pc);
+    log_addr("pc", (uintptr_t)pc);
     log_addr("lr", (uintptr_t)uc->uc_mcontext.regs[30]);
     uint64_t *fp = (uint64_t *)uc->uc_mcontext.regs[29];
     for (int i = 0; i < 8 && fp && (uintptr_t)fp > NATIVE_DOMAIN; i++) {
