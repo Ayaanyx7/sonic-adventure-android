@@ -283,6 +283,33 @@ static void map_domain(void)
     for (size_t i = 0; i < sizeof devices / sizeof devices[0]; i++) {
         native_map((void *)(mirror2 + devices[i][0]), devices[i][1], "double-widened registers");
     }
+    native_map((void *)(NATIVE_DOMAIN + 0x50000000ULL), 0x04000000ULL, "SH4 heap");
+}
+
+static uintptr_t heap_cur = NATIVE_DOMAIN + 0x50000000ULL;
+static uintptr_t heap_end = NATIVE_DOMAIN + 0x54000000ULL;
+
+void *sa1_malloc(uint32_t size)
+{
+    if (!size) size = 16;
+    size = (size + 31U) & ~31U;
+    if (heap_cur + size > heap_end) return NULL;
+    void *p = (void *)heap_cur;
+    heap_cur += size;
+    return p;
+}
+
+void *sa1_calloc(uint32_t count, uint32_t size)
+{
+    uint32_t total = count * size;
+    void *p = sa1_malloc(total);
+    if (p) memset(p, 0, total);
+    return p;
+}
+
+void sa1_free(void *ptr)
+{
+    (void)ptr;
 }
 
 /* MXCSR's RC rounds toward zero with both its bits set. FTZ flushes a
