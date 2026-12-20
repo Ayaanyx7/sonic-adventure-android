@@ -39,19 +39,29 @@ out = subprocess.check_output([nm, '-g', src], text=True)
 syms = [(int(p[0], 16), p[2]) for line in out.splitlines() if len(p := line.split()) == 3 and p[1] == 'A']
 abs_names = {name for _, name in syms}
 
-# Weaken globals and strip stale SDL_main so runner.c's SDL_main exports cleanly
-subprocess.check_call([objcopy, "--weaken", "--strip-symbol=SDL_main", "--globalize-symbol=eggmanrobo_land", "--globalize-symbol=F", src, dst])
+all_syms = subprocess.check_output([nm, src], text=True).splitlines()
+r_sym = next((p[2] for line in all_syms if len(p := line.split()) == 3 and (p[2] == "R" or p[2].startswith("R."))), None)
 
-# Patch ELF64 symtab: convert SHN_ABS (0xfff1) symbols in abs_names to SHN_UNDEF (0)
+cmd = [objcopy, "--weaken", "--strip-symbol=SDL_main", "--globalize-symbol=eggmanrobo_land", "--globalize-symbol=F"]
+if r_sym:
+    cmd.append(f"--globalize-symbol={r_sym}")
+subprocess.check_call(cmd + [src, dst])
+
+with open(ld, "w") as out_f:
+    out_f.write("PROVIDE(eggmanrobo_land = 0);\n")
+    if r_sym and r_sym != "R":
+        out_f.write(f"R = {r_sym};\n")
+    for addr, sym in syms:
+        out_f.write(f"{sym} = {hex(addr)};\n")
+
 data = bytearray(open(dst, "rb").read())
 e_shoff, = struct.unpack_from("<Q", data, 0x28)
 e_shentsize, e_shnum = struct.unpack_from("<HH", data, 0x3A)
-r_alias = None
 
 for i in range(e_shnum):
     sh = e_shoff + i * e_shentsize
     sh_type, = struct.unpack_from("<I", data, sh + 0x04)
-    if sh_type == 2:  # SHT_SYMTAB
+    if sh_type == 2:
         sh_offset, sh_size = struct.unpack_from("<QQ", data, sh + 0x18)
         sh_link, _, _, sh_entsize = struct.unpack_from("<IIQQ", data, sh + 0x28)
         str_off, = struct.unpack_from("<Q", data, e_shoff + sh_link * e_shentsize + 0x18)
@@ -59,25 +69,12 @@ for i in range(e_shnum):
             st_name, st_info, st_other, st_shndx, st_value, st_size = struct.unpack_from("<IBBHQQ", data, off)
             end = data.find(b"\x00", str_off + st_name)
             name = data[str_off + st_name:end].decode("utf-8", "replace")
-            if st_shndx == 0xFFF1:  # SHN_ABS
-                if name in abs_names:
-                    struct.pack_into("<HQ", data, off + 6, 0, 0)
-            elif name in ("R", "F") or name.startswith("R.") or name.startswith("F."):
-                data[off + 4] = (1 << 4) | (st_info & 0xF)
-                data[off + 5] = (st_other & ~0x3)
-                if name.startswith("R."):
-                    r_alias = name
-            elif st_shndx != 0 and (st_info & 0xF) != 3 and name != "SDL_main":
+            if st_shndx == 0xFFF1 and name in abs_names:
+                struct.pack_into("<HQ", data, off + 6, 0, 0)
+            elif st_shndx != 0 and (st_info & 0xF) != 3 and name not in ("SDL_main", "F", r_sym):
                 data[off + 5] = (st_other & ~0x3) | 2
 
 open(dst, "wb").write(data)
-
-with open(ld, "w") as out_f:
-    out_f.write("PROVIDE(eggmanrobo_land = 0);\n")
-    if r_alias:
-        out_f.write(f"R = {r_alias};\n")
-    for addr, sym in syms:
-        out_f.write(f"{sym} = {hex(addr)};\n")
 ]=])
 
 execute_process(COMMAND python3 "${GEN_LD_PY}" "${CMAKE_NM}" "${CMAKE_OBJCOPY}" "${NATIVE_OUT}/sa1_game.o" "${WEAK_OBJ}" "${ABS_LD}" COMMAND_ERROR_IS_FATAL ANY)
