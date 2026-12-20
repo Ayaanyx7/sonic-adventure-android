@@ -50,6 +50,7 @@
 #include <pthread.h>
 #include <sys/syscall.h>
 #include <ucontext.h>
+#include <errno.h>
 extern const char * SDL_GetAndroidExternalStoragePath( void);
 extern void release_reserved_domain(uintptr_t base);
 static inline int memfd_create( const char * name, unsigned int flags) {
@@ -162,7 +163,7 @@ static int code(void *at, size_t size)
 static void unmapped(const char *what, void *at)
 {
 #ifdef __ANDROID__
-    __android_log_print( ANDROID_LOG_ERROR, "SA1_ERR", "sa1: can't map %s at %p", what, at);
+    __android_log_print(ANDROID_LOG_ERROR, "SA1_ERR", "map %s at %p failed: %s", what, at, strerror(errno));
 #endif
     fprintf(stderr, "sa1: can't map %s at %p\n", what, at);
     exit(2);
