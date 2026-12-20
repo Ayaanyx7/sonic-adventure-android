@@ -223,6 +223,17 @@ void __wrap_native_jsr(uint32_t target)
 #endif
 }
 
+void *__wrap_save_peek(void)
+{
+    extern void *__real_save_peek(void);
+    void *p = __real_save_peek();
+    if (!p) {
+        static char empty_save[8192];
+        return empty_save;
+    }
+    return p;
+}
+
 static void map_domain(void)
 {
     void *ret = (void *)(NATIVE_DOMAIN + P2_CALL);
