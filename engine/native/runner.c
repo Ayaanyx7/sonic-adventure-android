@@ -286,11 +286,15 @@ static void map_domain(void)
     native_map((void *)(NATIVE_DOMAIN + 0x50000000ULL), 0x04000000ULL, "SH4 heap");
 }
 
-static uintptr_t heap_cur = NATIVE_DOMAIN + 0x50000000ULL;
-static uintptr_t heap_end = NATIVE_DOMAIN + 0x54000000ULL;
+static uintptr_t heap_cur = 0;
+static uintptr_t heap_end = 0;
 
 void *sa1_malloc(uint32_t size)
 {
+    if (!heap_cur) {
+        heap_cur = NATIVE_DOMAIN + 0x50000000ULL;
+        heap_end = NATIVE_DOMAIN + 0x54000000ULL;
+    }
     if (!size) size = 16;
     size = (size + 31U) & ~31U;
     if (heap_cur + size > heap_end) return NULL;
