@@ -39,18 +39,14 @@ out = subprocess.check_output([nm, '-g', src], text=True)
 syms = [(int(p[0], 16), p[2]) for line in out.splitlines() if len(p := line.split()) == 3 and p[1] == 'A']
 abs_names = {name for _, name in syms}
 
-with open(ld, "w") as out_f:
-    out_f.write("PROVIDE(eggmanrobo_land = 0);\n")
-    for addr, sym in syms:
-        out_f.write(f"{sym} = {hex(addr)};\n")
-
 # Weaken globals and strip stale SDL_main so runner.c's SDL_main exports cleanly
-subprocess.check_call([objcopy, "--weaken", "--strip-symbol=SDL_main", "--globalize-symbol=eggmanrobo_land", "--globalize-symbol=R", "--globalize-symbol=F", src, dst])
+subprocess.check_call([objcopy, "--weaken", "--strip-symbol=SDL_main", "--globalize-symbol=eggmanrobo_land", "--globalize-symbol=F", src, dst])
 
 # Patch ELF64 symtab: convert SHN_ABS (0xfff1) symbols in abs_names to SHN_UNDEF (0)
 data = bytearray(open(dst, "rb").read())
 e_shoff, = struct.unpack_from("<Q", data, 0x28)
 e_shentsize, e_shnum = struct.unpack_from("<HH", data, 0x3A)
+r_alias = None
 
 for i in range(e_shnum):
     sh = e_shoff + i * e_shentsize
@@ -65,12 +61,23 @@ for i in range(e_shnum):
             name = data[str_off + st_name:end].decode("utf-8", "replace")
             if st_shndx == 0xFFF1:  # SHN_ABS
                 if name in abs_names:
-                    # Set st_shndx = 0 (SHN_UNDEF), st_value = 0
                     struct.pack_into("<HQ", data, off + 6, 0, 0)
-            elif st_shndx != 0 and (st_info & 0xF) != 3 and name != "SDL_main":  # Defined non-SECTION symbols -> STV_HIDDEN
+            elif name in ("R", "F") or name.startswith("R.") or name.startswith("F."):
+                data[off + 4] = (1 << 4) | (st_info & 0xF)
+                data[off + 5] = (st_other & ~0x3)
+                if name.startswith("R."):
+                    r_alias = name
+            elif st_shndx != 0 and (st_info & 0xF) != 3 and name != "SDL_main":
                 data[off + 5] = (st_other & ~0x3) | 2
 
 open(dst, "wb").write(data)
+
+with open(ld, "w") as out_f:
+    out_f.write("PROVIDE(eggmanrobo_land = 0);\n")
+    if r_alias:
+        out_f.write(f"R = {r_alias};\n")
+    for addr, sym in syms:
+        out_f.write(f"{sym} = {hex(addr)};\n")
 ]=])
 
 execute_process(COMMAND python3 "${GEN_LD_PY}" "${CMAKE_NM}" "${CMAKE_OBJCOPY}" "${NATIVE_OUT}/sa1_game.o" "${WEAK_OBJ}" "${ABS_LD}" COMMAND_ERROR_IS_FATAL ANY)
