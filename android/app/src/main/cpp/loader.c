@@ -3,6 +3,7 @@
 #include <dlfcn.h>
 #include <stdint.h>
 #include <sys/mman.h>
+#include <SDL3/SDL_hints.h>
 
 typedef int (*sdl_main_fn)(int argc, char **argv);
 
@@ -34,6 +35,7 @@ __attribute__((visibility("default"))) int SDL_main(int argc, char **argv)
         __android_log_print(ANDROID_LOG_ERROR, "SA1_ERR", "loader: SDL_main not found in libsa1_engine.so");
         return 1;
     }
-
+SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
+    
     return real_main(argc, argv);
 }
