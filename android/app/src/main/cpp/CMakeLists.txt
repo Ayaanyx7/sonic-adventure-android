@@ -137,6 +137,7 @@ target_link_options(sa1_engine PRIVATE
     -Wl,--wrap=njDrawPolygon
     -Wl,--wrap=kmRender
     -Wl,--wrap=native_jsr
+    -Wl,--wrap=save_peek
     ${ALIAS_FLAGS}
 )
 
