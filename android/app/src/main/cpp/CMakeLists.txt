@@ -45,7 +45,7 @@ with open(ld, "w") as out_f:
         out_f.write(f"{sym} = {hex(addr)};\n")
 
 # Weaken globals and strip stale SDL_main so runner.c's SDL_main exports cleanly
-subprocess.check_call([objcopy, "--weaken", "--strip-symbol=SDL_main", "--globalize-symbol=eggmanrobo_land", src, dst])
+subprocess.check_call([objcopy, "--weaken", "--strip-symbol=SDL_main", "--globalize-symbol=eggmanrobo_land", "--globalize-symbol=R", "--globalize-symbol=F", src, dst])
 
 # Patch ELF64 symtab: convert SHN_ABS (0xfff1) symbols in abs_names to SHN_UNDEF (0)
 data = bytearray(open(dst, "rb").read())
@@ -132,6 +132,7 @@ target_link_options(sa1_engine PRIVATE
     -Wl,--wrap=njDrawTexture
     -Wl,--wrap=njDrawPolygon
     -Wl,--wrap=kmRender
+    -Wl,--wrap=native_jsr
     ${ALIAS_FLAGS}
 )
 
