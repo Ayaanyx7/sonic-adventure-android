@@ -599,6 +599,21 @@ static void find_statics(void)
     }
 }
 
+static void patch_jump(const char *name, void *target)
+{
+    uint32_t addr = names_symbol(name);
+    if (!addr) return;
+    uintptr_t fn = NATIVE_DOMAIN + addr;
+    long page = sysconf(_SC_PAGESIZE);
+    uintptr_t p = fn & ~(uintptr_t)(page - 1);
+    mprotect((void *)p, (size_t)page * 2, PROT_READ | PROT_WRITE | PROT_EXEC);
+    uint32_t *code = (uint32_t *)fn;
+    code[0] = 0x58000050U; /* ldr x16, #8 */
+    code[1] = 0xd61f0200U; /* br x16 */
+    *(void **)&code[2] = target;
+    __builtin___clear_cache((char *)fn, (char *)fn + 16);
+}
+
 /* refs.py --check's narrowing: a pointer outside the domain can't be a
  * reference */
 uint32_t native_narrow(void *pointer)
@@ -776,6 +791,9 @@ int main(int argc, char **argv)
     map_domain();
     __android_log_print(ANDROID_LOG_ERROR, "SA1_ERR", "step 4: find_statics");
     find_statics();
+    patch_jump("syMalloc", sa1_malloc);
+    patch_jump("syCalloc", sa1_calloc);
+    patch_jump("syFree", sa1_free);
 #ifdef __ANDROID__
     __android_log_print(ANDROID_LOG_INFO, "SA1_ERR", "sa1: starting play_open and game main!");
 #endif
