@@ -40,6 +40,7 @@ syms = [(int(p[0], 16), p[2]) for line in out.splitlines() if len(p := line.spli
 abs_names = {name for _, name in syms}
 
 with open(ld, "w") as out_f:
+    out_f.write("syCacheICI_P2_ = 0x10b0000000;\n")
     out_f.write("PROVIDE(eggmanrobo_land = 0);\n")
     for addr, sym in syms:
         out_f.write(f"{sym} = {hex(addr)};\n")
@@ -75,23 +76,7 @@ open(dst, "wb").write(data)
 
 execute_process(COMMAND python3 "${GEN_LD_PY}" "${CMAKE_NM}" "${CMAKE_OBJCOPY}" "${NATIVE_OUT}/sa1_game.o" "${WEAK_OBJ}" "${ABS_LD}" COMMAND_ERROR_IS_FATAL ANY)
 
-file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/preload.c" [=[
-#include <stdint.h>
-#include <sys/mman.h>
-
-static uintptr_t domain_base;
-
-__attribute__((constructor)) static void init_domain(void) {
-    domain_base = (uintptr_t)&domain_base & ~0xFFFFFFFFULL;
-}
-
-__attribute__((visibility("default"))) void release_reserved_domain(uintptr_t addr) {
-    (void)addr;
-}
-]=])
-add_library(preload SHARED "${CMAKE_CURRENT_BINARY_DIR}/preload.c")
-
-add_library(main SHARED
+add_library(sa1_engine SHARED
     ${ENGINE_CPP_FILES}
     "${REPO_ROOT}/engine/native/runner.c"
     "${REPO_ROOT}/engine/native/loads.c"
@@ -100,13 +85,13 @@ add_library(main SHARED
     "${WEAK_OBJ}"
 )
 
-target_compile_options(main PRIVATE
+target_compile_options(sa1_engine PRIVATE
     -fno-exceptions
     -fno-rtti
     -O2
 )
 
-target_include_directories(main PRIVATE
+target_include_directories(sa1_engine PRIVATE
     "${REPO_ROOT}/engine/native"
     "${REPO_ROOT}/engine/include"
     "${REPO_ROOT}/engine/runtime"
@@ -116,7 +101,7 @@ target_include_directories(main PRIVATE
     "${REPO_ROOT}/build/engine/replay"
 )
 
-target_compile_definitions(main PRIVATE
+target_compile_definitions(sa1_engine PRIVATE
     NATIVE_BUILD_DISC=""
 )
 
@@ -135,7 +120,7 @@ if(EXISTS "${NATIVE_OUT}/aliases.txt")
     endforeach()
 endif()
 
-target_link_options(main PRIVATE
+target_link_options(sa1_engine PRIVATE
     -Wl,-T,${ABS_LD}
     -Wl,--no-relax
     -Wl,--export-dynamic
@@ -151,12 +136,21 @@ target_link_options(main PRIVATE
     ${ALIAS_FLAGS}
 )
 
-target_link_libraries(main PRIVATE
-    preload
+target_link_libraries(sa1_engine PRIVATE
     SDL3::SDL3
     vulkan
     android
     log
     dl
     m
+)
+
+add_library(main SHARED
+    "${CMAKE_CURRENT_SOURCE_DIR}/loader.c"
+)
+
+target_link_libraries(main PRIVATE
+    SDL3::SDL3
+    dl
+    log
 )
