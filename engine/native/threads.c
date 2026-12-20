@@ -26,6 +26,7 @@
 
 #ifdef __ANDROID__
 #include <android/log.h>
+#include <pthread.h>
 #endif
 
 /* the stacks' place in the domain: a slot to each context, and one more to
@@ -425,6 +426,28 @@ void native_thread_freed(void *memory)
 }
 
 /* the runner's context, and the game's main's on its stack in the domain */
+#ifdef __ANDROID__
+static void *run_game_thread(void *arg)
+{
+    (void)arg;
+    sa1_main();
+    return NULL;
+}
+
+void native_run_main(void *stack, size_t size)
+{
+    pthread_t tid;
+    pthread_attr_t attr;
+    pthread_attr_init(&attr);
+    pthread_attr_setstack(&attr, stack, size);
+    if (pthread_create(&tid, &attr, run_game_thread, NULL) != 0) {
+        stop("create game thread");
+    }
+    pthread_attr_destroy(&attr);
+    pthread_join(tid, NULL);
+}
+#else
+/* the runner's context, and the game's main's on its stack in the domain */
 static saved host, game;
 
 static void game_main(void)
@@ -438,3 +461,4 @@ void native_run_main(void *stack, size_t size)
     make(&game, stack, size, game_main);
     swap(&host, &game);
 }
+#endif
