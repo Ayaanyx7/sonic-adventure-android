@@ -242,6 +242,14 @@ static void map_domain(void)
     if (!code(ret, P2_CALL_SIZE)) {
         unmapped("the P2 calls", ret);
     }
+        /* Mirror RAM and dummy device registers at 0x2000000000 for double-widened pointers */
+    uintptr_t mirror2 = NATIVE_DOMAIN + 0x1000000000ULL;
+    for (size_t i = 0; i < sizeof ram_mirrors / sizeof ram_mirrors[0]; i++) {
+        ram_view(ram, (void *)(mirror2 + ram_mirrors[i]), RAM_SIZE, "double-widened RAM");
+    }
+    for (size_t i = 0; i < sizeof devices / sizeof devices[0]; i++) {
+        native_map((void *)(mirror2 + devices[i][0]), devices[i][1], "double-widened registers");
+    }
 }
 
 /* MXCSR's RC rounds toward zero with both its bits set. FTZ flushes a
