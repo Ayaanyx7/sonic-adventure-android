@@ -52,6 +52,7 @@
 #include <ucontext.h>
 #include <errno.h>
 #include <dlfcn.h>
+#include "names.h"
 extern const char * SDL_GetAndroidExternalStoragePath( void);
 static inline int memfd_create( const char * name, unsigned int flags) {
     return ( int) syscall( __NR_memfd_create, name, flags);
@@ -389,18 +390,28 @@ static void fix_addresses(char **argv)
     (void)argv;
 }
 #else
+static void log_addr(const char *tag, uintptr_t addr)
+{
+    uint32_t rel = (uint32_t)(addr - NATIVE_DOMAIN);
+    const struct symbol *sym = names_symbol_at(rel);
+    __android_log_print(ANDROID_LOG_ERROR, "SA1_ERR", "%s=0x%lx (%s+0x%x)",
+        tag, (unsigned long)addr, sym ? sym->name : "?", sym ? rel - sym->address : 0);
+}
+
 static void fault(int signal, siginfo_t *info, void *context)
 {
     ucontext_t *uc = (ucontext_t *)context;
     void *pc = (void *)uc->uc_mcontext.pc;
 #if defined(__aarch64__)
-    void *lr = (void *)uc->uc_mcontext.regs[30];
-    Dl_info dli;
-    const char *sym = (dladdr(lr, &dli) && dli.dli_sname) ? dli.dli_sname : "unknown";
-    uintptr_t off = (dladdr(lr, &dli) && dli.dli_saddr) ? ((uintptr_t)lr - (uintptr_t)dli.dli_saddr) : 0;
     __android_log_print(ANDROID_LOG_ERROR, "SA1_ERR",
-        "sa1: signal %d (code %d) at %p, pc=%p, lr=%p (%s+0x%lx)",
-        signal, info->si_code, info->si_addr, pc, lr, sym, (unsigned long)off);
+        "sa1: signal %d (code %d) at %p, pc=%p",
+        signal, info->si_code, info->si_addr, pc);
+    log_addr("lr", (uintptr_t)uc->uc_mcontext.regs[30]);
+    uint64_t *fp = (uint64_t *)uc->uc_mcontext.regs[29];
+    for (int i = 0; i < 8 && fp && (uintptr_t)fp > NATIVE_DOMAIN; i++) {
+        log_addr("frame", (uintptr_t)fp[1]);
+        fp = (uint64_t *)fp[0];
+    }
 #else
     __android_log_print(ANDROID_LOG_ERROR, "SA1_ERR",
         "sa1: signal %d (code %d) at %p, pc=%p",
