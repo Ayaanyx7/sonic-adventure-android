@@ -40,7 +40,6 @@ syms = [(int(p[0], 16), p[2]) for line in out.splitlines() if len(p := line.spli
 abs_names = {name for _, name in syms}
 
 with open(ld, "w") as out_f:
-    out_f.write("syCacheICI_P2_ = 0x10b0000000;\n")
     out_f.write("PROVIDE(eggmanrobo_land = 0);\n")
     for addr, sym in syms:
         out_f.write(f"{sym} = {hex(addr)};\n")
