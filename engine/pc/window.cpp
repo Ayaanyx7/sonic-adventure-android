@@ -61,6 +61,7 @@ Window *window_open(const char *title, uint32_t width, uint32_t height,
         return nullptr;
     }
     /* the window draws every display pixel, even where the system scales */
+    SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
     SDL_Window *made = SDL_CreateWindow(
         title, static_cast<int>(width), static_cast<int>(height),
         SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE |
