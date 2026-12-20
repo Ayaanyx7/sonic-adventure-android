@@ -197,6 +197,10 @@ void release_reserved_domain(uintptr_t base)
     (void)base;
 }
 
+void syCacheICI_P2_(void)
+{
+}
+
 static void map_domain(void)
 {
     void *ret = (void *)(NATIVE_DOMAIN + P2_CALL);
