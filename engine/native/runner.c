@@ -190,6 +190,11 @@ void native_map(void *at, size_t size, const char *what)
     }
 }
 
+void release_reserved_domain(uintptr_t base)
+{
+    (void)base;
+}
+
 static void map_domain(void)
 {
     void *ret = (void *)(NATIVE_DOMAIN + P2_CALL);
