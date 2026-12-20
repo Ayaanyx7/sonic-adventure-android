@@ -192,7 +192,6 @@ void native_map(void *at, size_t size, const char *what)
 
 static void map_domain(void)
 {
-    release_reserved_domain(NATIVE_DOMAIN);
     void *ret = (void *)(NATIVE_DOMAIN + P2_CALL);
 
     for (size_t i = 0; i < sizeof ram_mirrors / sizeof ram_mirrors[0]; i++) {
