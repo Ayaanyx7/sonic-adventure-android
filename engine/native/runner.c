@@ -52,7 +52,6 @@
 #include <ucontext.h>
 #include <errno.h>
 extern const char * SDL_GetAndroidExternalStoragePath( void);
-extern void release_reserved_domain(uintptr_t base);
 static inline int memfd_create( const char * name, unsigned int flags) {
     return ( int) syscall( __NR_memfd_create, name, flags);
 }
@@ -190,11 +189,6 @@ void native_map(void *at, size_t size, const char *what)
         unmapped(what, at);
     }
 }
-#ifdef __ANDROID__
-void syCacheICI_P2_(void)
-{
-}
-#endif
 
 static void map_domain(void)
 {
@@ -208,8 +202,9 @@ static void map_domain(void)
             unmapped("main RAM", at);
         }
     }
-     for (size_t i = 0; i < sizeof devices / sizeof devices[0]; i++) {
-         zeros_allow_holes((void *)(NATIVE_DOMAIN + devices[i][0]), devices[i][1]);
+    
+   for (size_t i = 0; i < sizeof devices / sizeof devices[0]; i++) {
+       native_map((void *)(NATIVE_DOMAIN + devices[i][0]), devices[i][1], "the registers");
 }
 
     /* the game's stack and its threads', before a driver's 32-bit maps can
