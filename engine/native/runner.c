@@ -136,10 +136,19 @@ static int code(void *at, size_t size)
     return VirtualProtect(at, size, PAGE_EXECUTE_READ, &was) != 0;
 }
 #else
-static int zeros(void *at, size_t size)
+static int zeros_allow_holes(void *at, size_t size)
 {
-    return mmap(at, size, PROT_READ | PROT_WRITE,
-                MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0) == at;
+    uintptr_t start = (uintptr_t)at;
+    uintptr_t end = start + size;
+    long page = sysconf(_SC_PAGESIZE);
+    for (uintptr_t p = start; p < end; p += (uintptr_t)page) {
+        void *res = mmap((void *)p, (size_t)page, PROT_READ | PROT_WRITE,
+                         MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0);
+        if (res != (void *)p && res != MAP_FAILED) {
+            munmap(res, (size_t)page);
+        }
+    }
+    return 1;
 }
 
 static int ram_view(void *at)
@@ -175,6 +184,11 @@ void native_map(void *at, size_t size, const char *what)
         unmapped(what, at);
     }
 }
+#ifdef __ANDROID__
+void syCacheICI_P2_(void)
+{
+}
+#endif
 
 static void map_domain(void)
 {
@@ -188,10 +202,10 @@ static void map_domain(void)
             unmapped("main RAM", at);
         }
     }
-    for (size_t i = 0; i < sizeof devices / sizeof devices[0]; i++) {
-        native_map((void *)(NATIVE_DOMAIN + devices[i][0]), devices[i][1],
-                   "the registers");
-    }
+     for (size_t i = 0; i < sizeof devices / sizeof devices[0]; i++) {
+         zeros_allow_holes((void *)(NATIVE_DOMAIN + devices[i][0]), devices[i][1]);
+}
+
     /* the game's stack and its threads', before a driver's 32-bit maps can
      * take their place */
     native_map((void *)(NATIVE_DOMAIN + GAME_STACK), GAME_STACK_SIZE,
