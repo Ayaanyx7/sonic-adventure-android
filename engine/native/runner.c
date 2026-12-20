@@ -136,6 +136,12 @@ static int code(void *at, size_t size)
     return VirtualProtect(at, size, PAGE_EXECUTE_READ, &was) != 0;
 }
 #else
+static int zeros(void *at, size_t size)
+{
+    return mmap(at, size, PROT_READ | PROT_WRITE,
+                MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0) == at;
+}
+
 static int zeros_allow_holes(void *at, size_t size)
 {
     uintptr_t start = (uintptr_t)at;
