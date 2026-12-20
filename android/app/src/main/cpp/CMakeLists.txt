@@ -80,14 +80,14 @@ file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/preload.c" [=[
 #include <stdint.h>
 #include <sys/mman.h>
 
-__attribute__((constructor)) static void reserve_4gb_domain(void) {
-    mmap((void *)0x1000000000ULL, 0x100000000ULL, PROT_NONE,
-         MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0);
+static uintptr_t domain_base;
+
+__attribute__((constructor)) static void init_domain(void) {
+    domain_base = (uintptr_t)&domain_base & ~0xFFFFFFFFULL;
 }
 
 __attribute__((visibility("default"))) void release_reserved_domain(uintptr_t addr) {
-    munmap((void *)addr, 0x18000000ULL);
-    munmap((void *)(addr + 0x28000000ULL), 0xD8000000ULL);
+    (void)addr;
 }
 ]=])
 add_library(preload SHARED "${CMAKE_CURRENT_BINARY_DIR}/preload.c")
