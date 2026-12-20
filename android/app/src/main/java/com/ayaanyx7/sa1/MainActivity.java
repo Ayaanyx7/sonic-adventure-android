@@ -38,6 +38,11 @@ public class MainActivity extends SDLActivity {
         }
         return new String[0];
     }
+    
+    @Override
+    public void setOrientationBis(int w, int h, boolean resizable, String hint) {
+        setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
