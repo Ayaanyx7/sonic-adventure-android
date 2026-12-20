@@ -133,32 +133,48 @@ if symtab_idx is not None and sym_entries:
     struct.pack_into("<Q", data, sh_sym + 0x20, sym_size + len(new_syms))
     if e_shoff >= ins_sym:
         e_shoff += len(new_syms)
-    for k in range(e_shnum):
-        s_k = e_shoff + k * e_shentsize
-        o_k, = struct.unpack_from("<Q", data, s_k + 0x18)
-        if k != symtab_idx and o_k >= ins_sym:
-            struct.pack_into("<Q", data, s_k + 0x18, o_k + len(new_syms))
+file(WRITE "${GEN_LD_PY}" [=[
+import shutil, struct, subprocess, sys
 
-    # Append relocations to matching SHT_RELA sections
-    for k in range(e_shnum):
-        s_k = e_shoff + k * e_shentsize
-        t_k, = struct.unpack_from("<I", data, s_k + 0x04)
-        info_k, = struct.unpack_from("<I", data, s_k + 0x2C)
-        if t_k == 4 and info_k in relas_by_sec:
-            r_off, r_size = struct.unpack_from("<QQ", data, s_k + 0x18)
-            blob = b"".join(relas_by_sec[info_k])
-            ins_r = r_off + r_size
-            data[ins_r:ins_r] = blob
-            struct.pack_into("<Q", data, s_k + 0x20, r_size + len(blob))
-            if e_shoff >= ins_r:
-                e_shoff += len(blob)
-            for m in range(e_shnum):
-                s_m = e_shoff + m * e_shentsize
-                o_m, = struct.unpack_from("<Q", data, s_m + 0x18)
-                if m != k and o_m >= ins_r:
-                    struct.pack_into("<Q", data, s_m + 0x18, o_m + len(blob))
+nm, objcopy, src, dst, ld = sys.argv[1:6]
+out = subprocess.check_output([nm, '-g', src], text=True)
+syms = [(int(p[0], 16), p[2]) for line in out.splitlines() if len(p := line.split()) == 3 and p[1] == 'A']
+abs_names = {name for _, name in syms}
 
-    struct.pack_into("<Q", data, 0x28, e_shoff)
+all_syms = subprocess.check_output([nm, src], text=True).splitlines()
+r_sym = next((p[2] for line in all_syms if len(p := line.split()) == 3 and (p[2] == "R" or p[2].startswith("R."))), None)
+
+cmd = [objcopy, "--weaken", "--strip-symbol=SDL_main", "--globalize-symbol=eggmanrobo_land", "--globalize-symbol=F"]
+if r_sym:
+    cmd.append(f"--globalize-symbol={r_sym}")
+subprocess.check_call(cmd + [src, dst])
+
+with open(ld, "w") as out_f:
+    out_f.write("PROVIDE(eggmanrobo_land = 0);\n")
+    if r_sym and r_sym != "R":
+        out_f.write(f"R = {r_sym};\n")
+    for addr, sym in syms:
+        out_f.write(f"{sym} = {hex(addr)};\n")
+
+data = bytearray(open(dst, "rb").read())
+e_shoff, = struct.unpack_from("<Q", data, 0x28)
+e_shentsize, e_shnum = struct.unpack_from("<HH", data, 0x3A)
+
+for i in range(e_shnum):
+    sh = e_shoff + i * e_shentsize
+    sh_type, = struct.unpack_from("<I", data, sh + 0x04)
+    if sh_type == 2:
+        sh_offset, sh_size = struct.unpack_from("<QQ", data, sh + 0x18)
+        sh_link, _, _, sh_entsize = struct.unpack_from("<IIQQ", data, sh + 0x28)
+        str_off, = struct.unpack_from("<Q", data, e_shoff + sh_link * e_shentsize + 0x18)
+        for off in range(sh_offset, sh_offset + sh_size, sh_entsize):
+            st_name, st_info, st_other, st_shndx, st_value, st_size = struct.unpack_from("<IBBHQQ", data, off)
+            end = data.find(b"\x00", str_off + st_name)
+            name = data[str_off + st_name:end].decode("utf-8", "replace")
+            if st_shndx == 0xFFF1 and name in abs_names:
+                struct.pack_into("<HQ", data, off + 6, 0, 0)
+            elif st_shndx != 0 and (st_info & 0xF) != 3 and name not in ("SDL_main", "F", r_sym):
+                data[off + 5] = (st_other & ~0x3) | 2
 
 open(dst, "wb").write(data)
 ]=])
