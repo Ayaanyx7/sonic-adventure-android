@@ -201,6 +201,28 @@ void syCacheICI_P2_(void)
 {
 }
 
+extern uint32_t R[16];
+extern union {
+    float f[16];
+    uint32_t u[16];
+} F;
+
+void __wrap_native_jsr(uint32_t target)
+{
+#if defined(__aarch64__)
+    uintptr_t fn = (uintptr_t)native_widen(target);
+    uintptr_t r_ = ((uintptr_t (*)(uintptr_t, uintptr_t, uintptr_t, uintptr_t, float, float, float, float))fn)(
+        (uintptr_t)native_widen(R[4]), (uintptr_t)native_widen(R[5]),
+        (uintptr_t)native_widen(R[6]), (uintptr_t)native_widen(R[7]),
+        F.f[4], F.f[5], F.f[6], F.f[7]);
+    __asm__ volatile("fmov %w0, s0" : "=r"(F.u[0]));
+    R[0] = (uint32_t)r_;
+#else
+    extern void __real_native_jsr(uint32_t target);
+    __real_native_jsr(target);
+#endif
+}
+
 static void map_domain(void)
 {
     void *ret = (void *)(NATIVE_DOMAIN + P2_CALL);
