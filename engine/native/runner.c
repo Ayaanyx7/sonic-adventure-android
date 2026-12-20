@@ -51,6 +51,7 @@
 #include <sys/syscall.h>
 #include <ucontext.h>
 #include <errno.h>
+#include <dlfcn.h>
 extern const char * SDL_GetAndroidExternalStoragePath( void);
 static inline int memfd_create( const char * name, unsigned int flags) {
     return ( int) syscall( __NR_memfd_create, name, flags);
@@ -392,19 +393,19 @@ static void fault(int signal, siginfo_t *info, void *context)
 {
     ucontext_t *uc = (ucontext_t *)context;
     void *pc = (void *)uc->uc_mcontext.pc;
+#if defined(__aarch64__)
+    void *lr = (void *)uc->uc_mcontext.regs[30];
+    Dl_info dli;
+    const char *sym = (dladdr(lr, &dli) && dli.dli_sname) ? dli.dli_sname : "unknown";
+    uintptr_t off = (dladdr(lr, &dli) && dli.dli_saddr) ? ((uintptr_t)lr - (uintptr_t)dli.dli_saddr) : 0;
+    __android_log_print(ANDROID_LOG_ERROR, "SA1_ERR",
+        "sa1: signal %d (code %d) at %p, pc=%p, lr=%p (%s+0x%lx)",
+        signal, info->si_code, info->si_addr, pc, lr, sym, (unsigned long)off);
+#else
     __android_log_print(ANDROID_LOG_ERROR, "SA1_ERR",
         "sa1: signal %d (code %d) at %p, pc=%p",
         signal, info->si_code, info->si_addr, pc);
-    FILE *maps = fopen("/proc/self/maps", "r");
-    if (maps) {
-        char line[256];
-        while (fgets(line, sizeof(line), maps)) {
-            if (strncmp(line, "100", 3) == 0 || strncmp(line, "108", 3) == 0) {
-                __android_log_print(ANDROID_LOG_ERROR, "SA1_ERR", "map: %s", line);
-            }
-        }
-        fclose(maps);
-    }
+#endif
     native_report("stopped");
     _exit(3);
 }
