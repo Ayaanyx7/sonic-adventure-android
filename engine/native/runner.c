@@ -224,6 +224,14 @@ static void map_domain(void)
     native_threads_reserve();
     /* x86's RET, which the P2 calls reach */
     native_map(ret, P2_CALL_SIZE, "the P2 calls");
+    
+    extern void syCacheICI_P2_(void);
+    uintptr_t p2_ici = ((uintptr_t)syCacheICI_P2_ | 0xa0000000ULL) & ~(uintptr_t)(sysconf(_SC_PAGESIZE) - 1);
+    native_map((void *)p2_ici, (size_t)sysconf(_SC_PAGESIZE), "P2 cache ICI");
+    *(uint32_t *)((uintptr_t)syCacheICI_P2_ | 0xa0000000ULL) = 0xd65f03c0;
+    mprotect((void *)p2_ici, (size_t)sysconf(_SC_PAGESIZE), PROT_READ | PROT_EXEC);
+    __builtin___clear_cache((char *)p2_ici, (char *)p2_ici + sysconf(_SC_PAGESIZE));
+    
     __android_log_print(ANDROID_LOG_ERROR, "SA1_ERR", "map_domain: writing ret at %p", ret);
 #if defined(__aarch64__)
     *(uint32_t *)ret = 0xd65f03c0;
