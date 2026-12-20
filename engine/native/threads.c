@@ -19,11 +19,14 @@
 #include <sys/mman.h>
 #if !defined(__aarch64__) && !defined(__ANDROID__)
 #include <ucontext.h>
-#include <android/log.h>
 #endif
 #endif
 
 #include "native.h"
+
+#ifdef __ANDROID__
+#include <android/log.h>
+#endif
 
 /* the stacks' place in the domain: a slot to each context, and one more to
  * the restart context. a slot is a guard of GUARD_SIZE bytes that take no
