@@ -37,7 +37,8 @@ android {
 
     packaging {
         jniLibs {
-            keepDebugSymbols += "**/libmain.so"
+            useLegacyPackaging = true
+            keepDebugSymbols += "**/libsa1_engine.so"
         }
     }
 }
