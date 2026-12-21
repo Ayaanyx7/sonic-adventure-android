@@ -794,6 +794,9 @@ int main(int argc, char **argv)
     patch_jump("syMalloc", sa1_malloc);
     patch_jump("syCalloc", sa1_calloc);
     patch_jump("syFree", sa1_free);
+    patch_jump("heap_alloc", sa1_malloc);
+    patch_jump("heap_calloc", sa1_calloc);
+    patch_jump("heap_free", sa1_free);
 #ifdef __ANDROID__
     __android_log_print(ANDROID_LOG_INFO, "SA1_ERR", "sa1: starting play_open and game main!");
 #endif
