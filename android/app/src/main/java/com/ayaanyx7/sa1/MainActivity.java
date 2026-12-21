@@ -46,6 +46,7 @@ public class MainActivity extends SDLActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
         if (!hasStoragePermission()) {
             waitingForSetup = true;
             super.onCreate(savedInstanceState);
