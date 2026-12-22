@@ -1553,7 +1553,12 @@ bool Raster::Impl::make_swapchain(std::string &why)
     info.imageArrayLayers = 1;
     info.imageUsage = usage;
     info.imageSharingMode = VK_SHARING_MODE_EXCLUSIVE;
+#ifdef __ANDROID__
+    /* frames are drawn unrotated, so Android does any rotating */
+    info.preTransform = VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR;
+#else
     info.preTransform = has.currentTransform;
+#endif
     /* opaque ignores the alpha the picture holds. where the surface lacks
      * it, inherit leaves alpha to the window system. a surface with neither
      * gets the first mode it offers */
@@ -2515,6 +2520,12 @@ bool Raster::submit(uint32_t frame, const PictureUniform &picture,
         show.pSwapchains = &r.swapchain;
         show.pImageIndices = &swap_image;
         shown = vk.vkQueuePresentKHR(r.queue, &show);
+#ifdef __ANDROID__
+        /* identity on a turned display stays suboptimal: don't rebuild */
+        if (shown == VK_SUBOPTIMAL_KHR) {
+            shown = VK_SUCCESS;
+        }
+#endif
         if (shown == VK_ERROR_OUT_OF_DATE_KHR || shown == VK_SUBOPTIMAL_KHR) {
             if (!r.make_swapchain(why)) {
                 return false;
