@@ -652,17 +652,20 @@ static int no_voice(void)
     return 0;
 }
 
-uint32_t names_code_symbol(const char *name);
+/* the game's own functions, linked by name. the cached game object holds
+ * them, and a name that's missing fails the link */
+#define GAME_FUNCTION(n) extern char game_##n[] __asm__(#n)
+GAME_FUNCTION(heap_alloc);
+GAME_FUNCTION(heap_calloc);
+GAME_FUNCTION(heap_free);
+GAME_FUNCTION(advertise_voice_summary);
+GAME_FUNCTION(advertise_voice_play);
+GAME_FUNCTION(stream_request_voice);
 
 /* make the function branch to target. one instruction, as syFree is only one */
-static void patch_jump(const char *name, void *target)
+static void patch_jump(const char *name, void *function, void *target)
 {
-    uint32_t addr = names_code_symbol(name);
-    if (!addr) {
-        fprintf(stderr, "sa1: patch: no function %s\n", name);
-        return;
-    }
-    uint32_t *code = (uint32_t *)(NATIVE_DOMAIN + addr);
+    uint32_t *code = function;
     intptr_t offset = (intptr_t)target - (intptr_t)code;
     uintptr_t page = (uintptr_t)sysconf(_SC_PAGESIZE);
     void *start = (void *)((uintptr_t)code & ~(page - 1));
@@ -854,12 +857,12 @@ int main(int argc, char **argv)
     map_domain();
     __android_log_print(ANDROID_LOG_ERROR, "SA1_ERR", "step 4: find_statics");
     find_statics();
-    patch_jump("heap_alloc", sa1_malloc);
-    patch_jump("heap_calloc", sa1_calloc);
-    patch_jump("heap_free", sa1_free);
-    patch_jump("advertise_voice_summary", no_voice);
-    patch_jump("advertise_voice_play", no_voice);
-    patch_jump("stream_request_voice", no_voice);
+    patch_jump("heap_alloc", game_heap_alloc, sa1_malloc);
+    patch_jump("heap_calloc", game_heap_calloc, sa1_calloc);
+    patch_jump("heap_free", game_heap_free, sa1_free);
+    patch_jump("advertise_voice_summary", game_advertise_voice_summary, no_voice);
+    patch_jump("advertise_voice_play", game_advertise_voice_play, no_voice);
+    patch_jump("stream_request_voice", game_stream_request_voice, no_voice);
 #ifdef __ANDROID__
     __android_log_print(ANDROID_LOG_INFO, "SA1_ERR", "sa1: starting play_open and game main!");
 #endif
