@@ -1,0 +1,47 @@
+name: Java only APK
+
+on:
+  push:
+    branches: [ sa1-fixes ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Drop the native build
+        run: |
+          python3 - <<'EOF'
+          p = 'android/app/build.gradle'
+          s = open(p).read()
+          while 'externalNativeBuild {' in s:
+              a = s.index('externalNativeBuild {')
+              i = s.index('{', a)
+              depth = 0
+              while True:
+                  depth += {'{': 1, '}': -1}.get(s[i], 0)
+                  i += 1
+                  if depth == 0:
+                      break
+              s = s[:a] + s[i:]
+          open(p, 'w').write(s.replace('prefab true', 'prefab false'))
+          EOF
+      - name: Build
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: java-only-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
