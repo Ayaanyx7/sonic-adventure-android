@@ -661,6 +661,7 @@ GAME_FUNCTION(heap_free);
 GAME_FUNCTION(advertise_voice_summary);
 GAME_FUNCTION(advertise_voice_play);
 GAME_FUNCTION(stream_request_voice);
+GAME_FUNCTION(player_update_welds);
 
 /* make the function branch to target. one instruction, as syFree is only one */
 static void patch_jump(const char *name, void *function, void *target)
@@ -863,6 +864,8 @@ int main(int argc, char **argv)
     patch_jump("advertise_voice_summary", game_advertise_voice_summary, no_voice);
     patch_jump("advertise_voice_play", game_advertise_voice_play, no_voice);
     patch_jump("stream_request_voice", game_stream_request_voice, no_voice);
+    /* skips closing the seams at characters' joints, which crashes here */
+    patch_jump("player_update_welds", game_player_update_welds, no_voice);
 #ifdef __ANDROID__
     __android_log_print(ANDROID_LOG_INFO, "SA1_ERR", "sa1: starting play_open and game main!");
 #endif
