@@ -52,6 +52,7 @@ public class SetupActivity extends Activity {
             button.setOnClickListener(v -> askAccess());
         } else if (savedDiscDir(this) != null) {
             saveLog();
+            saveExitReasons();
             startActivity(new Intent(this, MainActivity.class));
             finish();
         } else {
@@ -74,6 +75,30 @@ public class SetupActivity extends Activity {
             new ProcessBuilder("logcat", "-d", "-f", out.getAbsolutePath()).start().waitFor();
         } catch (Exception e) {
             android.util.Log.e("SA1_ERR", "couldn't save the log", e);
+        }
+    }
+
+    /** Writes Android's record of why the app last closed. */
+    private void saveExitReasons() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return;
+        File dir = new File(Environment.getExternalStorageDirectory(), "sonic/SA");
+        try (java.io.PrintWriter out = new java.io.PrintWriter(new File(dir, "sa1-exit.txt"))) {
+            android.app.ActivityManager am = getSystemService(android.app.ActivityManager.class);
+            for (android.app.ApplicationExitInfo info :
+                    am.getHistoricalProcessExitReasons(null, 0, 5)) {
+                out.println(info);
+                try (java.io.InputStream in = info.getTraceInputStream()) {
+                    if (in == null) continue;
+                    // binary on native crashes, so encode it as text
+                    java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
+                    byte[] buf = new byte[8192];
+                    for (int n; (n = in.read(buf)) > 0; ) bytes.write(buf, 0, n);
+                    out.println("TRACE " + android.util.Base64.encodeToString(
+                            bytes.toByteArray(), android.util.Base64.DEFAULT));
+                }
+            }
+        } catch (Exception e) {
+            android.util.Log.e("SA1_ERR", "couldn't save exit reasons", e);
         }
     }
 

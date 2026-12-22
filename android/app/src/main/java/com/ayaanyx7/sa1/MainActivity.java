@@ -24,6 +24,17 @@ public class MainActivity extends SDLActivity {
 
     @Override
     protected void onCreate(Bundle state) {
+        try {
+            java.io.File dir = new java.io.File(
+                    android.os.Environment.getExternalStorageDirectory(), "sonic/SA");
+            dir.mkdirs();
+            // a new file each run, so reopening never overwrites a crash
+            new ProcessBuilder("logcat", "-f",
+                    new java.io.File(dir, "sa1-live-" + System.currentTimeMillis() + ".txt")
+                            .getAbsolutePath()).start();
+        } catch (java.io.IOException e) {
+            android.util.Log.e("SA1_ERR", "couldn't start the log", e);
+        }
         super.onCreate(state);
         if (mLayout != null) {
             mLayout.addView(new TouchControls(this), new ViewGroup.LayoutParams(
