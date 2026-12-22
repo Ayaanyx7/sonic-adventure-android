@@ -40,6 +40,7 @@
 #include <signal.h>
 #include <sys/mman.h>
 #include <sys/personality.h>
+#include <pthread.h>
 #include <unistd.h>
 #endif
 
@@ -286,21 +287,61 @@ static void map_domain(void)
     native_map((void *)(NATIVE_DOMAIN + 0x50000000ULL), 0x04000000ULL, "SH4 heap");
 }
 
-static uintptr_t heap_cur = 0;
-static uintptr_t heap_end = 0;
+/* The SH4 heap: blocks lie end to end in the domain, each behind a header.
+ * allocation takes the first free run that fits, merging neighbors as it goes */
+struct sa1_block {
+    uint64_t size; /* bytes after the header */
+    uint64_t used;
+    uint64_t pad[2];
+};
+
+#define SA1_HEAP_BYTES 0x04000000ULL
+
+static pthread_mutex_t heap_lock = PTHREAD_MUTEX_INITIALIZER;
+static struct sa1_block *heap_first;
+
+static struct sa1_block *heap_next(struct sa1_block *b)
+{
+    return (struct sa1_block *)((unsigned char *)(b + 1) + b->size);
+}
 
 void *sa1_malloc(uint32_t size)
 {
-    if (!heap_cur) {
-        heap_cur = NATIVE_DOMAIN + 0x50000000ULL;
-        heap_end = NATIVE_DOMAIN + 0x54000000ULL;
+    uint64_t want = ((uint64_t)(size ? size : 16) + 31) & ~31ULL;
+    void *found = NULL;
+
+    pthread_mutex_lock(&heap_lock);
+    if (!heap_first) {
+        heap_first = (struct sa1_block *)(NATIVE_DOMAIN + 0x50000000ULL);
+        heap_first->size = SA1_HEAP_BYTES - sizeof *heap_first;
+        heap_first->used = 0;
     }
-    if (!size) size = 16;
-    size = (size + 31U) & ~31U;
-    if (heap_cur + size > heap_end) return NULL;
-    void *p = (void *)heap_cur;
-    heap_cur += size;
-    return p;
+    unsigned char *end = (unsigned char *)heap_first + SA1_HEAP_BYTES;
+    for (struct sa1_block *b = heap_first; (unsigned char *)b < end; b = heap_next(b)) {
+        if (b->used) {
+            continue;
+        }
+        while ((unsigned char *)heap_next(b) < end && !heap_next(b)->used) {
+            b->size += sizeof *b + heap_next(b)->size;
+        }
+        if (b->size < want) {
+            continue;
+        }
+        if (b->size >= want + sizeof *b + 32) {
+            struct sa1_block *rest = (struct sa1_block *)((unsigned char *)(b + 1) + want);
+            rest->size = b->size - want - sizeof *b;
+            rest->used = 0;
+            b->size = want;
+        }
+        b->used = 1;
+        found = b + 1;
+        break;
+    }
+    pthread_mutex_unlock(&heap_lock);
+    if (!found) {
+        fprintf(stderr, "sa1: the heap has no room for %u bytes\n", size);
+    }
+    return found;
 }
 
 void *sa1_calloc(uint32_t count, uint32_t size)
@@ -313,7 +354,10 @@ void *sa1_calloc(uint32_t count, uint32_t size)
 
 void sa1_free(void *ptr)
 {
-    (void)ptr;
+    if (!ptr) return;
+    pthread_mutex_lock(&heap_lock);
+    ((struct sa1_block *)ptr - 1)->used = 0;
+    pthread_mutex_unlock(&heap_lock);
 }
 
 /* MXCSR's RC rounds toward zero with both its bits set. FTZ flushes a
