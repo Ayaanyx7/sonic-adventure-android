@@ -51,6 +51,7 @@ public class SetupActivity extends Activity {
             button.setText("Grant access");
             button.setOnClickListener(v -> askAccess());
         } else if (savedDiscDir(this) != null) {
+            saveLog();
             startActivity(new Intent(this, MainActivity.class));
             finish();
         } else {
@@ -60,6 +61,19 @@ public class SetupActivity extends Activity {
             button.setText("Choose folder");
             button.setOnClickListener(v ->
                     startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), PICK));
+        }
+    }
+
+    /** Saves what the last run logged, including a crash, for bug reports. */
+    private void saveLog() {
+        try {
+            File dir = new File(Environment.getExternalStorageDirectory(), "sonic/SA");
+            dir.mkdirs();
+            File out = new File(dir, "sa1-log.txt");
+            out.delete();
+            new ProcessBuilder("logcat", "-d", "-f", out.getAbsolutePath()).start().waitFor();
+        } catch (Exception e) {
+            android.util.Log.e("SA1_ERR", "couldn't save the log", e);
         }
     }
 

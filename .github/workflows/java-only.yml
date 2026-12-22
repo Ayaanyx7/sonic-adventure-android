@@ -3,7 +3,6 @@ name: Java only APK
 on:
   push:
     branches: [ sa1-fixes ]
-    paths: [ '.github/workflows/java-only.yml' ]
   workflow_dispatch:
 
 permissions:
