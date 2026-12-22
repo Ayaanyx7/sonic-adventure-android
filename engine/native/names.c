@@ -72,6 +72,17 @@ uint32_t names_symbol(const char *name)
     return first ? first->address : 0;
 }
 
+/* names_symbol answers objects only: this is its match for functions */
+uint32_t names_code_symbol(const char *name)
+{
+    for (uint32_t i = 0; i < symbol_count; i++) {
+        if (symbols[i].code && !strcmp(symbols[i].name, name)) {
+            return symbols[i].address;
+        }
+    }
+    return 0;
+}
+
 const struct symbol *names_symbol_at(uint32_t address)
 {
     uint32_t low = 0, high = symbol_count;

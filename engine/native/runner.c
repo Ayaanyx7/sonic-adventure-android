@@ -354,7 +354,10 @@ void *sa1_calloc(uint32_t count, uint32_t size)
 
 void sa1_free(void *ptr)
 {
-    if (!ptr) return;
+    /* only our own blocks: anything else has no header of ours */
+    uintptr_t at = (uintptr_t)ptr;
+    if (!heap_first || at <= (uintptr_t)heap_first ||
+        at >= (uintptr_t)heap_first + SA1_HEAP_BYTES) return;
     pthread_mutex_lock(&heap_lock);
     ((struct sa1_block *)ptr - 1)->used = 0;
     pthread_mutex_unlock(&heap_lock);
@@ -649,19 +652,29 @@ static int no_voice(void)
     return 0;
 }
 
+uint32_t names_code_symbol(const char *name);
+
+/* make the function branch to target. one instruction, as syFree is only one */
 static void patch_jump(const char *name, void *target)
 {
-    uint32_t addr = names_symbol(name);
-    if (!addr) return;
-    uintptr_t fn = NATIVE_DOMAIN + addr;
-    long page = sysconf(_SC_PAGESIZE);
-    uintptr_t p = fn & ~(uintptr_t)(page - 1);
-    mprotect((void *)p, (size_t)page * 2, PROT_READ | PROT_WRITE | PROT_EXEC);
-    uint32_t *code = (uint32_t *)fn;
-    code[0] = 0x58000050U; /* ldr x16, #8 */
-    code[1] = 0xd61f0200U; /* br x16 */
-    *(void **)&code[2] = target;
-    __builtin___clear_cache((char *)fn, (char *)fn + 16);
+    uint32_t addr = names_code_symbol(name);
+    if (!addr) {
+        fprintf(stderr, "sa1: patch: no function %s\n", name);
+        return;
+    }
+    uint32_t *code = (uint32_t *)(NATIVE_DOMAIN + addr);
+    intptr_t offset = (intptr_t)target - (intptr_t)code;
+    uintptr_t page = (uintptr_t)sysconf(_SC_PAGESIZE);
+    void *start = (void *)((uintptr_t)code & ~(page - 1));
+    if (offset < -(1 << 27) || offset >= (1 << 27) ||
+        mprotect(start, page, PROT_READ | PROT_WRITE | PROT_EXEC)) {
+        fprintf(stderr, "sa1: patch: can't replace %s\n", name);
+        return;
+    }
+    *code = 0x14000000U | ((uint32_t)(offset >> 2) & 0x3ffffffU);
+    mprotect(start, page, PROT_READ | PROT_EXEC);
+    __builtin___clear_cache((char *)code, (char *)(code + 1));
+    fprintf(stderr, "sa1: patch: replaced %s\n", name);
 }
 
 /* refs.py --check's narrowing: a pointer outside the domain can't be a
@@ -841,9 +854,6 @@ int main(int argc, char **argv)
     map_domain();
     __android_log_print(ANDROID_LOG_ERROR, "SA1_ERR", "step 4: find_statics");
     find_statics();
-    patch_jump("syMalloc", sa1_malloc);
-    patch_jump("syCalloc", sa1_calloc);
-    patch_jump("syFree", sa1_free);
     patch_jump("heap_alloc", sa1_malloc);
     patch_jump("heap_calloc", sa1_calloc);
     patch_jump("heap_free", sa1_free);
