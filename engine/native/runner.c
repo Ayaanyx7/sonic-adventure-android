@@ -920,6 +920,15 @@ int main(int argc, char **argv)
     map_domain();
     __android_log_print(ANDROID_LOG_ERROR, "SA1_ERR", "step 4: find_statics");
     find_statics();
+    /* some model links get overwritten with 0x10 (cause not found). a blank page
+     * there reads as an empty part: no model, no child, no sibling. every walk
+     * of a tree survives it, not only the ones patched below */
+    if (mmap((void *)NATIVE_DOMAIN, 4096, PROT_READ,
+             MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0) == MAP_FAILED) {
+        perror("sa1: can't map the blank model page");
+    } else {
+        fprintf(stderr, "sa1: blank model page mapped\n");
+    }
     patch_jump("heap_alloc", game_heap_alloc, sa1_malloc);
     patch_jump("heap_calloc", game_heap_calloc, sa1_calloc);
     patch_jump("heap_free", game_heap_free, sa1_free);
