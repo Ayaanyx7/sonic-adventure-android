@@ -287,6 +287,20 @@ static void map_domain(void)
     native_map((void *)(NATIVE_DOMAIN + 0x50000000ULL), 0x04000000ULL, "SH4 heap");
 }
 
+/* something overwrites big_rod's sibling, which the game itself never sets.
+ * put it back, and say what was calling when it was found changed */
+extern unsigned char game_big_rod[] __asm__("big_rod");
+
+static void watch_rod(const char *where, void *caller)
+{
+    uint32_t *w = (uint32_t *)game_big_rod;
+    if (!w[12]) return;
+    fprintf(stderr, "sa1: rod changed, seen in %s from %p:", where, caller);
+    for (int i = 0; i < 13; i++) fprintf(stderr, " %x", w[i]);
+    fprintf(stderr, "\n");
+    w[12] = 0;
+}
+
 /* The SH4 heap: blocks lie end to end in the domain, each behind a header.
  * allocation takes the first free run that fits, merging neighbors as it goes */
 struct sa1_block {
@@ -307,6 +321,7 @@ static struct sa1_block *heap_next(struct sa1_block *b)
 
 void *sa1_malloc(uint32_t size)
 {
+    watch_rod("alloc", __builtin_return_address(0));
     uint64_t want = ((uint64_t)(size ? size : 16) + 31) & ~31ULL;
     void *found = NULL;
 
@@ -354,6 +369,7 @@ void *sa1_calloc(uint32_t count, uint32_t size)
 
 void sa1_free(void *ptr)
 {
+    watch_rod("free", __builtin_return_address(0));
     /* only our own blocks: anything else has no header of ours */
     uintptr_t at = (uintptr_t)ptr;
     if (!heap_first || at <= (uintptr_t)heap_first ||
@@ -649,6 +665,7 @@ static void find_statics(void)
 /* no spoken lines: nothing is requested, so the game reads voices as stopped */
 static int no_voice(void)
 {
+    watch_rod("voice", __builtin_return_address(0));
     return 0;
 }
 
@@ -696,6 +713,7 @@ static int tree_walk(unsigned char *node, unsigned char *wanted, void **nodes,
 
 static int safe_list_nodes(void *root, void **nodes)
 {
+    watch_rod("list", __builtin_return_address(0));
     int count = 0;
     tree_walk(root, NULL, nodes, &count);
     return count;
@@ -703,6 +721,7 @@ static int safe_list_nodes(void *root, void **nodes)
 
 static int safe_node_index(void *root, void *object)
 {
+    watch_rod("index", __builtin_return_address(0));
     int count = 0;
     return tree_walk(root, object, NULL, &count) ? count : -1;
 }
