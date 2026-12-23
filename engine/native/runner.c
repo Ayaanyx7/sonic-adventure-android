@@ -661,9 +661,52 @@ GAME_FUNCTION(heap_free);
 GAME_FUNCTION(advertise_voice_summary);
 GAME_FUNCTION(advertise_voice_play);
 GAME_FUNCTION(stream_request_voice);
-GAME_FUNCTION(player_update_welds);
+GAME_FUNCTION(tree_list_nodes);
+GAME_FUNCTION(tree_node_index);
 
 /* make the function branch to target. one instruction, as syFree is only one */
+/* model trees hold 32-bit words: child at +0x2c, sibling at +0x30. some have a
+ * link that points nowhere (0x10 seen). cut it and say where, so it can be
+ * traced, instead of faulting on it */
+static unsigned char *tree_link(unsigned char *node, int offset)
+{
+    uint32_t *slot = (uint32_t *)(node + offset);
+    if (*slot && *slot < 0x01000000U) {
+        fprintf(stderr, "sa1: bad model link %#x at node %p+%#x\n", *slot,
+                (void *)node, offset);
+        *slot = 0;
+    }
+    return *slot ? (unsigned char *)(NATIVE_DOMAIN + *slot) : NULL;
+}
+
+/* preorder walk, child before sibling. stops at wanted, returning 1 */
+static int tree_walk(unsigned char *node, unsigned char *wanted, void **nodes,
+                     int *count)
+{
+    while (node) {
+        if (node == wanted) return 1;
+        if (nodes) nodes[*count] = node;
+        (*count)++;
+        unsigned char *child = tree_link(node, 0x2c);
+        if (child && tree_walk(child, wanted, nodes, count)) return 1;
+        node = tree_link(node, 0x30);
+    }
+    return 0;
+}
+
+static int safe_list_nodes(void *root, void **nodes)
+{
+    int count = 0;
+    tree_walk(root, NULL, nodes, &count);
+    return count;
+}
+
+static int safe_node_index(void *root, void *object)
+{
+    int count = 0;
+    return tree_walk(root, object, NULL, &count) ? count : -1;
+}
+
 static void patch_jump(const char *name, void *function, void *target)
 {
     uint32_t *code = function;
@@ -864,8 +907,8 @@ int main(int argc, char **argv)
     patch_jump("advertise_voice_summary", game_advertise_voice_summary, no_voice);
     patch_jump("advertise_voice_play", game_advertise_voice_play, no_voice);
     patch_jump("stream_request_voice", game_stream_request_voice, no_voice);
-    /* skips closing the seams at characters' joints, which crashes here */
-    patch_jump("player_update_welds", game_player_update_welds, no_voice);
+    patch_jump("tree_list_nodes", game_tree_list_nodes, safe_list_nodes);
+    patch_jump("tree_node_index", game_tree_node_index, safe_node_index);
 #ifdef __ANDROID__
     __android_log_print(ANDROID_LOG_INFO, "SA1_ERR", "sa1: starting play_open and game main!");
 #endif
