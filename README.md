@@ -24,7 +24,8 @@
   </p>
 </div>
 
-The first complete matching decompilation of a retail Dreamcast game, including all of the Katana SDK code it links: *Sonic Adventure* for the Dreamcast, supporting the Japanese (HDR-0001 v1.007), US (MK-51000 v1.005) and European (MK-51000-50 v1.003) releases from one shared codebase ([Regions](#regions)).
+# Welcome!
+The first complete matching decompilation of a retail Dreamcast game, including all of the Katana SDK code it links: *Sonic Adventure* for the Dreamcast, supporting the Japanese (HDR-0001 v1.007) release from one shared codebase ([Regions](#regions)).
 
 <!-- progress -->
 **100% of the game's code builds from source, byte for byte.**
