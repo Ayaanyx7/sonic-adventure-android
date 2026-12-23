@@ -291,14 +291,24 @@ static void map_domain(void)
  * put it back, and say what was calling when it was found changed */
 extern unsigned char game_big_rod[] __asm__("big_rod");
 
+/* the trap: the page holding the link is left read-only, so whatever writes
+ * it faults, and the handler names it */
+static int rod_reports;
+
+static void rod_protect(int prot)
+{
+    uintptr_t page = (uintptr_t)sysconf(_SC_PAGESIZE);
+    mprotect((void *)((uintptr_t)(game_big_rod + 0x30) & ~(page - 1)), page, prot);
+}
+
 static void watch_rod(const char *where, void *caller)
 {
+    rod_protect(PROT_READ | PROT_WRITE);
     uint32_t *w = (uint32_t *)game_big_rod;
-    if (!w[12]) return;
-    fprintf(stderr, "sa1: rod changed, seen in %s from %p:", where, caller);
-    for (int i = 0; i < 13; i++) fprintf(stderr, " %x", w[i]);
-    fprintf(stderr, "\n");
+    (void)where;
+    (void)caller;
     w[12] = 0;
+    if (rod_reports < 8) rod_protect(PROT_READ);
 }
 
 /* The SH4 heap: blocks lie end to end in the domain, each behind a header.
@@ -549,6 +559,22 @@ static void fault(int signal, siginfo_t *info, void *context)
 {
     ucontext_t *uc = (ucontext_t *)context;
     void *pc = (void *)uc->uc_mcontext.pc;
+    uintptr_t link = (uintptr_t)(game_big_rod + 0x30);
+    uintptr_t mask = ~((uintptr_t)sysconf(_SC_PAGESIZE) - 1);
+    if (signal == SIGSEGV && info->si_code == SEGV_ACCERR &&
+        ((uintptr_t)info->si_addr & mask) == (link & mask)) {
+        /* let the write happen; watch_rod arms the trap again */
+        rod_protect(PROT_READ | PROT_WRITE);
+        if ((uintptr_t)info->si_addr + 16 > link &&
+            (uintptr_t)info->si_addr < link + 4) {
+            rod_reports++;
+            __android_log_print(ANDROID_LOG_ERROR, "SA1_ERR",
+                                "sa1: ROD WRITER at %p", info->si_addr);
+            log_addr("writer pc", (uintptr_t)pc);
+            log_addr("writer lr", (uintptr_t)uc->uc_mcontext.regs[30]);
+        }
+        return;
+    }
 #if defined(__aarch64__)
     __android_log_print(ANDROID_LOG_ERROR, "SA1_ERR",
         "sa1: signal %d (code %d) at %p, pc=%p",
